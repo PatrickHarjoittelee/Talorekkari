@@ -1,0 +1,1539 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f6f5b">
+<meta name="color-scheme" content="light dark">
+<title>Puhelomake</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+body{margin:0}
+[hidden]{display:none!important}
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px)}
+/* Layout: one working column for use on site. Form picker on top, current question as the single card, all answers grouped below, fixed control bar (back, mic, next) at the bottom edge. */
+:root{
+  --bg:#f4f6f2;
+  --surface:#ffffff;
+  --fg:#17211d;
+  --muted:#5b6760;
+  --line:#dce2db;
+  --accent:#1f6f5b;
+  --accent-fg:#ffffff;
+  --accent-soft:#e2efe9;
+  --rec:#c4372a;
+  --rec-soft:#fbe8e5;
+  --warn:#7a4f00;
+  --warn-soft:#fff2d4;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-head:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1513; --surface:#162019; --fg:#e8efe9; --muted:#9aa8a0; --line:#26342b;
+    --accent:#4fb99a; --accent-fg:#06221a; --accent-soft:#183128;
+    --rec:#ff8173; --rec-soft:#3a1b17; --warn:#f0c36a; --warn-soft:#33290f;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1513; --surface:#162019; --fg:#e8efe9; --muted:#9aa8a0; --line:#26342b;
+  --accent:#4fb99a; --accent-fg:#06221a; --accent-soft:#183128;
+  --rec:#ff8173; --rec-soft:#3a1b17; --warn:#f0c36a; --warn-soft:#33290f;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--font-body)}
+.wrap{
+  max-width:760px;margin:0 auto;
+  padding-block:24px 130px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:22px;
+}
+h1{font:600 28px/1.15 var(--font-head);margin:0;letter-spacing:-0.01em}
+h2{font:600 12px/1.2 var(--font-body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 10px}
+p{margin:0}
+.sub{color:var(--muted);margin-top:6px}
+section{min-width:0}
+.notice{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13.5px}
+.notice strong{font-weight:600}
+.sysmsg{font-size:13.5px;color:var(--muted);min-height:20px}
+.sysmsg.bad{color:var(--rec)}
+
+label{display:block;font-size:13px;font-weight:500;color:var(--muted);margin-bottom:5px}
+input[type=text],textarea,select{
+  width:100%;font:inherit;font-size:16px;color:var(--fg);background:var(--surface);
+  border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+}
+textarea{resize:vertical;line-height:1.5}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.btn{font:500 14px/1 var(--font-body);padding:11px 14px;border-radius:8px;cursor:pointer;background:var(--surface);color:var(--fg);border:1px solid var(--line)}
+.btn:hover:not(:disabled){border-color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.armed{background:var(--rec-soft);color:var(--rec);border-color:var(--rec)}
+.btn.small{padding:8px 11px;font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+
+.formbar{display:flex;flex-direction:column;gap:8px}
+.formrow{display:flex;gap:8px;align-items:center}
+.formrow select{flex:1;font-weight:500}
+.desc{font-size:13.5px;color:var(--muted)}
+
+.seg{display:flex;gap:4px;background:var(--accent-soft);border-radius:10px;padding:4px}
+.seg button{flex:1;font:500 14px/1 var(--font-body);padding:10px;border:0;border-radius:7px;background:transparent;color:var(--accent);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+
+summary{cursor:pointer;font-size:13px;color:var(--muted);font-weight:500}
+details.panel > .in{margin-top:10px;display:flex;flex-direction:column;gap:10px}
+.setrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:14px;color:var(--fg);font-weight:400;margin:0}
+.check input{margin-top:4px}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 16px}
+.card .top{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bar-prog{height:4px;background:var(--line);border-radius:4px;margin:10px 0 16px;overflow:hidden}
+.bar-prog i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s}
+@media (prefers-reduced-motion: reduce){.bar-prog i{transition:none}}
+.q{font:600 26px/1.2 var(--font-head);letter-spacing:-0.01em;text-wrap:balance;margin:0 0 6px;text-transform:none;color:var(--fg)}
+.hint{font-size:13.5px;color:var(--muted);margin-bottom:12px}
+.hint:empty{display:none}
+.ans{display:flex;flex-direction:column;gap:8px}
+.numwrap{display:flex;align-items:center;gap:10px}
+.numwrap input{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;max-width:200px}
+.unit{color:var(--muted);font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 15px/1.2 var(--font-body);min-height:44px;padding:10px 14px;border-radius:10px;cursor:pointer;background:var(--surface);color:var(--fg);border:1px solid var(--line)}
+.chip.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.chip.custom::before{content:"Muu: ";opacity:.75}
+.chip.add{background:var(--accent-soft);color:var(--accent);border-color:transparent;min-height:38px;padding:8px 12px;font-size:14px}
+.partial{min-height:22px;font-size:14px;color:var(--muted);font-style:italic;margin-top:10px}
+.fb{min-height:20px;font-size:13.5px;color:var(--muted);margin-top:4px}
+.fb.ok{color:var(--accent)}
+.fb.bad{color:var(--rec)}
+.extra{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.extra:empty{display:none}
+.extra .lbl{font-size:13px;color:var(--muted);margin-bottom:8px}
+
+.grp{border-top:1px solid var(--line);padding-top:6px}
+.grp summary{padding:10px 0;font-size:14px;color:var(--fg);font-weight:600;display:flex;gap:8px;align-items:baseline}
+.grp summary .cnt{font-weight:400;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.insthead{display:flex;gap:8px;align-items:center;padding:0 8px 8px}
+.insthead input{flex:1;font-size:15px;padding:8px 10px}
+.rows{display:flex;flex-direction:column}
+.frow{padding:10px 8px;border-radius:8px;display:flex;flex-direction:column;gap:6px}
+.frow.cur{background:var(--accent-soft)}
+.frow.dim .lab{opacity:.6}
+.frow .lab{all:unset;cursor:pointer;font-size:13px;font-weight:500;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.frow .lab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.frow.done .lab::before{content:"✓";color:var(--accent);font-weight:600}
+.frow .ctl .chip{min-height:38px;padding:7px 11px;font-size:14px}
+.frow .ctl textarea{min-height:44px}
+.frow .numwrap input{font-size:16px;font-weight:500}
+.ai{all:unset;cursor:pointer;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--warn-soft);color:var(--warn)}
+.addblock{border-top:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:8px}
+.addblock .lbl{font-size:13px;color:var(--muted)}
+.addblock .own{display:flex;gap:8px}
+.addblock .own input{flex:1;padding:8px 10px;font-size:15px}
+
+.sens{background:var(--rec-soft);color:var(--rec);border-radius:8px;padding:10px 12px;font-size:13.5px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.sens .btn{border-color:var(--rec);color:var(--rec);background:transparent}
+
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.list{border-top:1px solid var(--line)}
+.row .info{min-width:0;flex:1 1 200px}
+.row .t{font-weight:600;overflow-wrap:anywhere}
+.row .d{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.row .btns{display:flex;gap:8px}
+.empty-list{color:var(--muted);font-size:14px;padding:12px 0;border-top:1px solid var(--line)}
+
+.bar{
+  position:fixed;left:0;right:0;bottom:0;z-index:5;
+  background:var(--surface);border-top:1px solid var(--line);
+  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+}
+.barin{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center}
+.navbtn{flex:1;font:500 14px/1 var(--font-body);min-height:52px;border-radius:12px;background:var(--surface);color:var(--fg);border:1px solid var(--line);cursor:pointer}
+.navbtn:disabled{opacity:.4;cursor:not-allowed}
+.recbtn{
+  flex:1.6;display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  font:600 15px/1 var(--font-body);min-height:52px;border-radius:999px;cursor:pointer;
+  background:var(--accent);color:var(--accent-fg);border:0;
+}
+.recbtn:disabled{opacity:.5;cursor:not-allowed}
+.recbtn .dot{width:11px;height:11px;border-radius:50%;background:currentColor}
+.recbtn.live{background:var(--rec);color:#fff}
+.recbtn.live .dot{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+@media (prefers-reduced-motion: reduce){.recbtn.live .dot{animation:none}}
+
+@media (max-width:520px){
+  .setrow{grid-template-columns:1fr}
+  h1{font-size:24px}
+  .q{font-size:23px}
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Puhelomake</h1>
+    <p class="sub">Täytä lomake puhumalla, kysymys kerrallaan tai vapaasti kertoen.</p>
+    <button id="installBtn" class="btn small" type="button" hidden style="margin-top:10px">Asenna sovellus</button>
+  </header>
+
+  <section class="formbar" aria-label="Lomake">
+    <label for="formSel" style="margin:0">Lomake</label>
+    <div class="formrow">
+      <select id="formSel"></select>
+      <button id="delForm" class="btn small" type="button" hidden>Poista lomake</button>
+    </div>
+    <p id="formDesc" class="desc"></p>
+    <details class="panel" id="importBox">
+      <summary>Tuo oma lomake tekstistä</summary>
+      <div class="in">
+        <p class="desc">Liitä tähän kysymyslista, esimerkiksi Microsoft Formsista kopioituna. Claude muuttaa sen lomakkeeksi, joka toimii samalla tavalla kuin muut.</p>
+        <textarea id="impText" rows="7" aria-label="Kysymyslista" placeholder="1. Yrityksen nimi&#10;2. Montako työntekijää? (luku)&#10;3. Lämmitystapa: maalämpö / kaukolämpö / sähkö / öljy&#10;…"></textarea>
+        <input id="impName" type="text" aria-label="Lomakkeen nimi" placeholder="Lomakkeen nimi (valinnainen)" autocomplete="off">
+        <div class="actions">
+          <button id="impBtn" class="btn primary" type="button" disabled>Muunna lomakkeeksi</button>
+          <button id="impStop" class="btn" type="button" hidden>Pysäytä</button>
+        </div>
+        <p id="impMsg" class="fb" role="status" aria-live="polite"></p>
+      </div>
+    </details>
+  </section>
+
+  <p class="notice"><strong>Ei luottamuksellisia tietoja.</strong> Älä sano ääneen henkilötunnuksia, tilinumeroita tai pankkitietoja. Puhe lähetetään Chromen puheentunnistukseen (Google), joka muuntaa sen tekstiksi. Tiedot tallentuvat vain tähän puhelimeen. Kerro haastateltavalle, että vastauksia kirjataan.</p>
+
+  <p id="sysmsg" class="sysmsg" role="status" aria-live="polite">Tarkistetaan sanelun saatavuutta…</p>
+
+  <div class="seg" role="group" aria-label="Tila">
+    <button id="modeG" type="button" aria-pressed="true">Kysymys kerrallaan</button>
+    <button id="modeF" type="button" aria-pressed="false">Vapaa sanelu</button>
+  </div>
+
+  <details class="panel">
+    <summary>Asetukset</summary>
+    <div class="in">
+      <div class="setrow">
+        <div>
+          <label for="lang">Sanelun kieli</label>
+          <select id="lang">
+            <option value="fi">Suomi</option>
+            <option value="">Selaimen oletus</option>
+            <option value="sv">Svenska</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;justify-content:flex-end">
+          <label class="check" for="core"><input id="core" type="checkbox" checked> Vain ydinkysymykset (nopea käynti)</label>
+          <label class="check" for="cmds"><input id="cmds" type="checkbox" checked> Äänikomennot: "seuraava", "ohita", "takaisin"</label>
+          <label class="check" for="auto"><input id="auto" type="checkbox" checked> Siirry itse seuraavaan, kun vastaus tunnistettu</label>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <section id="guided" aria-label="Nykyinen kysymys">
+    <div class="card">
+      <div class="top"><span id="gGroup"></span><span id="gNum"></span></div>
+      <div class="bar-prog" aria-hidden="true"><i id="prog"></i></div>
+      <h2 class="q" id="gQ"></h2>
+      <p id="gHint" class="hint"></p>
+      <div id="gControl" class="ans"></div>
+      <p id="partial" class="partial" aria-hidden="true"></p>
+      <p id="fb" class="fb" role="status" aria-live="polite"></p>
+      <div id="gExtra" class="extra"></div>
+    </div>
+  </section>
+
+  <section id="free" aria-label="Vapaa sanelu" hidden>
+    <h2>Vapaa sanelu</h2>
+    <textarea id="freeTa" rows="9" aria-label="Vapaa sanelu" placeholder="Paina Kuuntele ja kerro vapaasti, mitä näet ja kuulet. Tekstin voi kopioida ja liittää Puhelomake-artifactiin, joka täyttää kentät Clauden avulla."></textarea>
+    <div class="actions" style="margin-top:10px">
+      <button id="fillBtn" class="btn primary" type="button">Täytä kentät Clauden kanssa</button>
+      <button id="stopFill" class="btn" type="button" hidden>Pysäytä</button>
+      <button id="copyFree" class="btn" type="button">Kopioi teksti</button>
+    </div>
+    <p id="fillMsg" class="fb" role="status" aria-live="polite" style="margin-top:8px"></p>
+  </section>
+
+  <div id="sens" class="sens" hidden>
+    <span>Tekstissä näyttää olevan <strong id="sensList"></strong>. Peitä se ennen Claude-täyttöä.</span>
+    <button id="maskBtn" class="btn small" type="button">Peitä tunnisteet</button>
+  </div>
+
+  <section aria-labelledby="h-all">
+    <h2 id="h-all">Kaikki vastaukset</h2>
+    <div id="groups"></div>
+  </section>
+
+  <section aria-labelledby="h-exp">
+    <h2 id="h-exp">Käynti</h2>
+    <div class="actions">
+      <button id="saveBtn" class="btn primary" type="button">Tallenna käynti</button>
+      <button id="copyBtn" class="btn" type="button">Kopioi yhteenveto</button>
+      <button id="txtBtn" class="btn" type="button" hidden>Lataa .txt</button>
+      <button id="csvBtn" class="btn" type="button" hidden>Lataa .csv</button>
+      <button id="shareBtn" class="btn" type="button" hidden>Jaa</button>
+      <button id="newBtn" class="btn" type="button">Uusi käynti</button>
+    </div>
+    <p id="expMsg" class="fb" role="status" aria-live="polite" style="margin-top:8px"></p>
+  </section>
+
+  <section aria-labelledby="h-saved">
+    <h2 id="h-saved">Tallennetut käynnit</h2>
+    <div id="list"></div>
+    <div class="actions" style="margin-top:12px">
+      <button id="bkExport" class="btn small" type="button">Vie varmuuskopio</button>
+      <label class="btn small" style="margin:0;cursor:pointer" for="bkFile">Tuo varmuuskopio</label>
+      <input id="bkFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="bkMsg" class="fb" role="status" aria-live="polite" style="margin-top:8px"></p>
+    <p class="sub" style="font-size:13px;margin-top:10px">Tallennus pysyy tässä selaimessa. Lataa käynnit tiedostona, jos vaihdat laitetta.</p>
+  </section>
+</main>
+
+<div class="bar">
+  <div class="barin">
+    <button id="prevBtn" class="navbtn" type="button">‹ Edellinen</button>
+    <button id="recBtn" class="recbtn" type="button" disabled><span class="dot" aria-hidden="true"></span><span id="recLabel">Kuuntele</span></button>
+    <button id="nextBtn" class="navbtn" type="button">Seuraava ›</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const KEY = 'puhelomake.v1';
+
+  // ---------- form definitions ----------
+  const o = (l, ...k) => ({ l, k: k.length ? k : [l.toLowerCase()] });
+  const YESNO = [o('Kyllä'), o('Ei')];
+  const T = (id, l, x) => Object.assign({ id, l, t: 'text' }, x || {});
+  const N = (id, l, u, x) => Object.assign({ id, l, t: 'num', u }, x || {});
+  const C = (id, l, opts, x) => Object.assign({ id, l, t: 'choice', o: opts }, x || {});
+  const M = (id, l, opts, x) => Object.assign({ id, l, t: 'multi', o: opts }, x || {});
+  const Y = (id, l, x) => Object.assign({ id, l, t: 'yesno', o: YESNO }, x || {});
+  const ONKASTELU = ['kastelu', 'Kyllä'];
+  const KUNTO = [o('Hyvä', 'hyvä'), o('Kohtalainen', 'kohtalai', 'keskiverto'), o('Heikko', 'heikko', 'huono'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')];
+  const SOPIMUS = [o('Pörssisähkö', 'pörssi', 'spot'), o('Kiinteä hinta', 'kiinteä'), o('Vaihtuva hinta', 'vaihtuva'), o('Ei tiedossa', 'ei tiedä', 'en tiedä', 'ei tietoa')];
+
+  const GOLF = {
+    id: 'golf', name: 'Golfkentän alkukartoitus',
+    desc: 'Yrityskohde: klubitalo, huoltohallit, varastot, kastelu, kärryt, saunat ja salit. Talvikauden joutokäynti huomioitu.',
+    titleField: 'kohde',
+    ctx: 'Kohde on golfkenttä (yritys), jolla on useita rakennuksia (klubitalo, huoltohalleja, varastoja), laaja kenttäalue, kastelujärjestelmä, sähkökärryjä ja kenttäkoneita. Talvella tilat ovat osin joutokäynnillä.',
+    groups: [
+      { id: 'kohdeg', name: 'Kohde', q: [
+        T('kohde', 'Golfkentän tai yrityksen nimi', { c: 1, h: 'Nimi riittää. Ei henkilötunnuksia.' }),
+        T('yhteys', 'Haastateltava ja rooli', { c: 1, h: 'Esim. toimitusjohtaja, kiinteistöpäällikkö, head greenkeeper.' }),
+        C('reiat', 'Reikien määrä', [o('9 reikää', 'yhdeksän', '9'), o('18 reikää', 'kahdeksantoista', '18'), o('27 reikää', 'kaksikymmentäseitsemän', '27'), o('36 reikää', 'kolmekymmentäkuusi', '36')], { c: 1 }),
+        C('omistus', 'Tilojen omistus', [o('Yhdistys tai yritys omistaa', 'omistaa', 'oma'), o('Vuokralla', 'vuokra'), o('Kunta tai kaupunki', 'kunta', 'kaupunki'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')], { c: 1, h: 'Vaikuttaa siihen, kuka investoi.' }),
+        T('paattaja', 'Kuka päättää energiainvestoinneista?', { c: 1 }),
+        T('vastuu', 'Kuka vastaa energia-asioista?'),
+        M('tavoitteet', 'Tavoitteet', [o('Kustannussäästö', 'säästö', 'kustannu'), o('Päästövähennys tai ESG', 'päästö', 'esg'), o('Kiinteistön arvo', 'arvo'), o('Toimintavarmuus', 'toimintavar', 'varmuus'), o('Tukirahoitus', 'tuki', 'avustus'), o('Imago ja brändi', 'imago', 'brändi')], { c: 1, h: 'Sano kaikki, jotka mainitaan.' }),
+        T('kausi', 'Kauden pituus', { c: 1, h: 'Esim. toukokuu–lokakuu.' }),
+        C('talvi', 'Toiminta talvella', [o('Ei toimintaa', 'ei toimintaa', 'suljettu', 'ei käytössä'), o('Vain huolto ja toimisto', 'huolto', 'toimisto'), o('Osittain auki', 'osittain', 'simulaattori', 'sisä'), o('Koko vuoden auki', 'koko vuoden', 'ympäri')], { c: 1 })
+      ]},
+      { id: 'energiag', name: 'Energia ja kulutus', q: [
+        N('sahko', 'Sähkönkulutus vuodessa', 'kWh', { c: 1 }),
+        N('sahkokust', 'Sähkökustannus vuodessa', '€', { c: 1, h: 'Siirto ja energia yhteensä.' }),
+        C('sahkosop', 'Sähkösopimus', SOPIMUS),
+        N('huippu', 'Suurin tehotarve', 'kW', { c: 1, h: 'Näkyy laskulta tai mittaritiedoista.' }),
+        C('liittyma', 'Pääsulake tai liittymä', [o('Suurempi kuin 3x250 A', 'yli'), o('3x63 A', '3x63', '3 x 63', '63'), o('3x100 A', '3x100', '3 x 100', 'sata'), o('3x160 A', '3x160', '3 x 160', '160'), o('3x250 A', '3x250', '3 x 250', '250')]),
+        N('mittarit', 'Sähkömittareiden määrä', 'kpl'),
+        C('tuntimitt', 'Tuntimittaus ja datahub-tiedot saatavilla', [o('Kyllä', 'kyllä', 'joo'), o('Ei', 'ei'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')], { c: 1 }),
+        T('muuenergia', 'Muu lämmitys- ja polttoenergia', { h: 'Öljy, kaukolämpö, pelletti, kaasu. Määrät ja kustannus.' }),
+        N('diesel', 'Dieselin ja bensiinin kulutus (koneet)', 'l/v', { c: 1 }),
+        Y('aurinko', 'Aurinkosähkö', { c: 1 }),
+        N('kwp', 'Aurinkosähkön teho', 'kWp', { c: 1, dep: ['aurinko', 'Kyllä'] }),
+        Y('ev', 'Latauspisteet sähköautoille', { c: 1 })
+      ]},
+      { id: 'vesig', name: 'Kastelu ja vesi', q: [
+        Y('kastelu', 'Onko kastelujärjestelmä?', { c: 1 }),
+        M('vesilahde', 'Vesilähteet', [o('Kunnan vesi', 'kunnan', 'kunta'), o('Porakaivo', 'porakaivo', 'kaivo'), o('Järvi tai joki', 'järvi', 'joki'), o('Tekolampi tai allas', 'lampi', 'allas'), o('Sadevesi', 'sade')], { c: 1, dep: ONKASTELU }),
+        N('pumppuja', 'Pumppuasemien määrä', 'kpl', { c: 1, dep: ONKASTELU }),
+        N('pumpputeho', 'Pumppujen yhteisteho', 'kW', { c: 1, dep: ONKASTELU }),
+        C('pumppuohj', 'Pumppujen ohjaus', [o('Taajuusmuuttaja', 'taajuus'), o('Suora käynnistys', 'suora'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')], { c: 1, dep: ONKASTELU }),
+        C('kasteluaika', 'Kastelun ajoitus', [o('Yöllä', 'yö'), o('Päivällä', 'päivä'), o('Ohjelmoitu halvimmille tunneille', 'halvi', 'ohjelmoitu', 'pörssi'), o('Käsin', 'käsin', 'manuaal')], { c: 1, dep: ONKASTELU }),
+        N('vesikul', 'Veden kulutus vuodessa', 'm³', { dep: ONKASTELU }),
+        C('vesivarasto', 'Vesivarasto, johon voi pumpata ennakkoon', [o('Kyllä', 'kyllä', 'joo'), o('Ei', 'ei'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')], { c: 1, dep: ONKASTELU, h: 'Antaa joustoa pumppauksen ajoitukseen.' }),
+        C('jaadytys', 'Jäätymissuojaus talvella', [o('Putket tyhjennetään', 'tyhjenn'), o('Lämpökaapelit tai lämmitetyt tilat', 'lämpökaapeli', 'lämmitet'), o('Ei tarvetta', 'ei tarve'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')], { c: 1 })
+      ]},
+      { id: 'rak', name: 'Rakennus', repeat: { noun: 'rakennus', names: ['Klubitalo', 'Huoltohalli', 'Varasto', 'Ravintola', 'Pro shop', 'Pumppuhuone', 'Muu'], defaults: ['Klubitalo', 'Huoltohalli', 'Varasto'] }, q: [
+        N('ala', 'Lämmitetty kerrosala', 'm²', { c: 1 }),
+        N('vuosi', 'Rakennusvuosi'),
+        C('lamm', 'Lämmitystapa', [
+          o('Suora sähkö', 'suora sähkö', 'suoras'), o('Vesikiertoinen sähkö', 'vesikiertoinen', 'sähkökattila'), o('Maalämpö', 'maalämp'),
+          o('Ilma-vesilämpöpumppu', 'ilma-vesi', 'ilmavesi', 'ilma vesi'), o('Ilmalämpöpumppu', 'ilmalämpö', 'ilma-ilma'),
+          o('Kaukolämpö', 'kaukolämm'), o('Öljy', 'öljy'), o('Kaasu', 'kaasu'), o('Puu tai pelletti', 'pelletti', 'klapi', 'puulämm'),
+          o('Ei lämmitystä', 'ei lämmitystä', 'kylmä')], { c: 1 }),
+        C('jako', 'Lämmönjako', [o('Patterit', 'patteri'), o('Lattialämmitys', 'lattialämm', 'lattia'), o('Ilmalämmitys tai lämpöpuhaltimet', 'ilmalämmitys', 'puhallin', 'kaasulämmitin'), o('Sähköpatterit', 'sähköpatteri')]),
+        N('talvil', 'Lämpötila talvella', '°C', { c: 1, h: 'Mihin lämpötilaan tila pidetään, kun se ei ole käytössä.' }),
+        C('talvik', 'Käyttö talvella', [o('Ei käytössä', 'ei käytössä', 'tyhjä'), o('Satunnaista', 'satunnai'), o('Normaali käyttö', 'normaali', 'säännöllinen', 'täysi')], { c: 1 }),
+        C('saato', 'Lämmityksen säätö', [o('Kiinteä, ei ajastusta', 'kiinteä', 'ei ajastus', 'ei säätöä'), o('Aikaohjelma', 'aikaohjelma', 'ajastin', 'ajastus'), o('Etäohjaus', 'etäohjaus', 'etä'), o('Kiinteistöautomaatio', 'automaatio', 'bms')], { c: 1 }),
+        C('iv', 'Ilmanvaihto', [o('Painovoimainen', 'painovoim'), o('Koneellinen poisto', 'koneellinen', 'poistoilmanvaihto'), o('Tulo-poisto ja lämmöntalteenotto', 'lämmöntalteen', 'lto', 'tulo-poisto', 'tulo poisto', 'tulopoisto'), o('Ei ilmanvaihtoa', 'ei ilmanvaihtoa', 'ei ole')], { c: 1 }),
+        C('ivaika', 'Ilmanvaihdon käyntiaika', [o('Jatkuva', 'jatkuva'), o('Ajastettu', 'ajastet', 'ajastus'), o('Tarpeenmukainen', 'tarpeen'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')]),
+        C('vaippa', 'Vaipan kunto (arvio)', KUNTO),
+        N('ovet', 'Isot nosto-ovet', 'kpl', { h: 'Huoltohallit ja varastot.' }),
+        C('kayttovesi', 'Lämpimän käyttöveden lämmitys', [o('Sähkövaraaja', 'sähkövaraaja', 'varaaja'), o('Keskitetty', 'keskitetty'), o('Aurinkolämpö', 'aurinko'), o('Ei lämmintä vettä', 'ei lämmintä', 'ei ole')]),
+        N('suihkut', 'Suihkujen määrä', 'kpl'),
+        Y('sauna', 'Onko saunaa?', { c: 1 }),
+        N('saunoja', 'Saunojen määrä', 'kpl', { c: 1, dep: ['sauna', 'Kyllä'] }),
+        C('kiuas', 'Kiuastyyppi', [o('Sähkökiuas', 'sähkö'), o('Puukiuas', 'puu'), o('Infrapuna', 'infra')], { c: 1, dep: ['sauna', 'Kyllä'] }),
+        Y('sali', 'Liikuntasali tai kuntosali', { c: 1 }),
+        N('salia', 'Salin pinta-ala', 'm²', { c: 1, dep: ['sali', 'Kyllä'] }),
+        Y('allas', 'Uima-allas tai poreallas'),
+        C('jaahd', 'Jäähdytys', [o('Ei jäähdytystä', 'ei'), o('Ilmalämpöpumppu', 'ilmalämpö'), o('Koneellinen jäähdytys', 'koneellinen'), o('Kylmähuoneet', 'kylmähuone')]),
+        C('valo', 'Valaistus', [o('LED', 'led'), o('Loisteputki tai vanha', 'loisteputki', 'vanha'), o('Sekalainen', 'sekalai'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')]),
+        T('kuormat', 'Isot sähkölaitteet', { c: 1, h: 'Keittiö, kylmälaitteet, kompressorit, latauspisteet, työstökoneet.' }),
+        T('ongelmat', 'Havaitut ongelmat', { h: 'Veto, kosteus, kylmät tilat, hukkalämpö, tyhjäkäynti.' })
+      ]},
+      { id: 'koneetg', name: 'Kärryt ja kenttäkoneet', q: [
+        N('karryt', 'Sähkökärryjen määrä', 'kpl', { c: 1 }),
+        C('karrylataus', 'Kärryjen lataus', [o('Yöllä', 'yö'), o('Ajastettu halvimmille tunneille', 'ajastet', 'halvi'), o('Jatkuvasti kiinni', 'jatkuva', 'koko ajan', 'hallitsematon'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')], { c: 1 }),
+        N('robotit', 'Robottiruohonleikkurit', 'kpl', { c: 1 }),
+        C('sahkokoneet', 'Sähkö- ja akkukoneet', [o('Ei yhtään', 'ei yhtään', 'ei ole', 'ei'), o('Joitakin', 'joitakin', 'joitain'), o('Enimmäkseen', 'enimmäk')], { c: 1 })
+      ]},
+      { id: 'talving', name: 'Talvi ja kausivaihtelu', q: [
+        N('talvisahko', 'Talvikuukauden sähkönkulutus', 'kWh/kk', { c: 1, h: 'Esim. tammikuun lasku.' }),
+        N('kesasahko', 'Kesäkuukauden sähkönkulutus', 'kWh/kk', { c: 1 }),
+        T('talvihoito', 'Kuka käyttää tiloja talvella ja mihin?', { c: 1, h: 'Toimisto, kokoukset, juhlat, huolto, simulaattori.' }),
+        T('talvipot', 'Mitä tiloja voisi pitää kylmempänä tai sulkea talveksi?', { c: 1 })
+      ]},
+      { id: 'paatosg', name: 'Päätös ja rahoitus', q: [
+        T('budjetti', 'Investointibudjetti', { c: 1, h: 'Arvio riittää.' }),
+        M('rahoitus', 'Rahoitustapa', [o('Oma rahoitus', 'oma'), o('Pankkilaina', 'laina', 'pankki'), o('Avustus tai tuki', 'avustus', 'tuki'), o('Leasing tai palvelumalli', 'leasing', 'palvelu', 'esco'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')], { c: 1 }),
+        C('aikataulu', 'Aikataulu', [o('Tänä vuonna', 'tänä'), o('1–2 vuoden sisällä', 'vuoden', 'kaksi vuotta', '1-2'), o('Myöhemmin', 'myöhemmin'), o('Ei tiedossa', 'ei tiedä', 'en tiedä')], { c: 1 }),
+        T('esteet', 'Mikä voisi estää hankkeen?', { c: 1 }),
+        T('muist', 'Muistiinpanot', { c: 1 })
+      ]}
+    ]
+  };
+
+  const IDEA = {
+    id: 'idea', name: 'Ideointi', desc: 'Oma ideointi: ongelma, ratkaisu, arviointi ja ensimmäinen askel.',
+    titleField: 'otsikko', ctx: 'Kyseessä on Patrickin oma ideointi Spara Energia Oy:n liiketoiminnan kehittämiseksi.',
+    groups: [
+      { id: 'ideag', name: 'Idea', q: [
+        T('otsikko', 'Idean nimi', { c: 1 }),
+        T('ongelma', 'Mikä ongelma ratkeaa?', { c: 1 }),
+        T('kenelle', 'Kenelle ongelma on tärkein?', { c: 1 }),
+        T('ratkaisu', 'Ratkaisuehdotus', { c: 1 }),
+        T('strategia', 'Miten tämä liittyy strategiaan?', { h: 'Rakenteellinen etu, kumppanit, rahoitus.' })
+      ]},
+      { id: 'arvg', name: 'Arviointi', q: [
+        C('vaikutus', 'Vaikutus', [o('Pieni', 'pieni'), o('Keskisuuri', 'keskisuuri', 'keskinkertai'), o('Suuri', 'suuri')], { c: 1 }),
+        C('vaiva', 'Vaiva toteuttaa', [o('Pieni', 'pieni'), o('Keskisuuri', 'keskisuuri', 'keskinkertai'), o('Suuri', 'suuri')], { c: 1 }),
+        C('varmuus', 'Kuinka varma olen', [o('Arvaus', 'arvaus'), o('Jotain näyttöä', 'jotain', 'näyttöä'), o('Varmennettu', 'varmennettu')], { c: 1 }),
+        T('riskit', 'Riskit ja oletukset', { c: 1 })
+      ]},
+      { id: 'askg', name: 'Seuraavat askeleet', q: [
+        T('ensiask', 'Ensimmäinen askel', { c: 1 }),
+        T('kuka', 'Kuka tekee'),
+        T('milloin', 'Milloin'),
+        T('resurssit', 'Tarvittavat resurssit')
+      ]}
+    ]
+  };
+
+  const WEEKLY = {
+    id: 'weekly', name: 'Viikkopalaveri', desc: 'Viikkokatsaus: valmistuneet, mittarit, prioriteetit ja esteet.',
+    titleField: 'viikko', ctx: 'Kyseessä on Spara Energia Oy:n viikkopalaveri. Seuratut viikkomittarit ovat asiakasmäärä, kassa, burn rate ja runway.',
+    groups: [
+      { id: 'palg', name: 'Palaveri', q: [
+        T('viikko', 'Viikko tai päivä', { c: 1 }),
+        T('osall', 'Osallistujat', { c: 1 })
+      ]},
+      { id: 'viimg', name: 'Viime viikko', q: [
+        T('valmis', 'Mitä saatiin valmiiksi?', { c: 1 }),
+        T('kesken', 'Mikä jäi kesken ja miksi?', { c: 1 })
+      ]},
+      { id: 'mitg', name: 'Mittarit', q: [
+        N('asiakkaat', 'Asiakasmäärä', 'kpl', { c: 1 }),
+        N('kassa', 'Kassa', '€', { c: 1 }),
+        N('burn', 'Burn rate', '€/kk', { c: 1 }),
+        N('runway', 'Runway', 'kk', { c: 1 })
+      ]},
+      { id: 'tamg', name: 'Tämä viikko', q: [
+        T('prio', 'Kolme tärkeintä prioriteettia', { c: 1 }),
+        T('esteet', 'Esteet ja riskit', { c: 1 }),
+        T('paatettava', 'Päätettävää', { c: 1 }),
+        T('apu', 'Missä tarvitaan apua?')
+      ]},
+      { id: 'pipg', name: 'Kumppanit ja rahoitus', q: [
+        N('kontaktit', 'Uudet kumppanikontaktit', 'kpl'),
+        T('pilotit', 'Käynnissä olevat pilotit'),
+        T('rahoitus', 'Rahoituksen tilanne')
+      ]}
+    ]
+  };
+
+  const DEMO = {
+    id: 'demo', name: 'Asiakasdemo', desc: 'Demo- tai kumppanitapaaminen: tilanne, resonanssi, vastaväitteet ja jatko.',
+    titleField: 'asiakas', ctx: 'Kyseessä on Spara Energia Oy:n asiakasdemo tai kumppanitapaaminen.',
+    groups: [
+      { id: 'tapg', name: 'Tapaaminen', q: [
+        T('asiakas', 'Asiakas tai organisaatio', { c: 1 }),
+        T('osall', 'Osallistujat ja roolit', { c: 1 }),
+        C('tyyppi', 'Asiakastyyppi', [o('Golfkenttä', 'golf'), o('Sähköyhtiö', 'sähköyhtiö', 'sähkö'), o('Pankki', 'pankki'), o('Vakuutusyhtiö', 'vakuutus'), o('Laitevalmistaja', 'laite', 'valmistaja'), o('Muu', 'muu')], { c: 1 })
+      ]},
+      { id: 'tilg', name: 'Tilanne', q: [
+        T('kipu', 'Nykytila ja kipupisteet', { c: 1 }),
+        T('nykyinen', 'Mitä he käyttävät nyt?'),
+        T('paattaja', 'Kuka päättää?', { c: 1 }),
+        T('budjetti', 'Budjetti ja aikataulu', { c: 1 })
+      ]},
+      { id: 'demg', name: 'Demo', q: [
+        T('resonoi', 'Mikä resonoi?', { c: 1 }),
+        T('vastaw', 'Vastaväitteet', { c: 1 }),
+        T('kysymykset', 'Heidän kysymyksensä'),
+        C('kiinnostus', 'Kiinnostus', [o('Kylmä', 'kylmä'), o('Haalea', 'haalea'), o('Lämmin', 'lämmin'), o('Kuuma', 'kuuma')], { c: 1 })
+      ]},
+      { id: 'jatg', name: 'Jatko', q: [
+        T('askeleet', 'Sovitut seuraavat askeleet', { c: 1 }),
+        C('pilotti', 'Pilottihalukkuus', [o('Kyllä', 'kyllä', 'joo'), o('Ehkä', 'ehkä'), o('Ei', 'ei')], { c: 1 }),
+        T('seuraava', 'Seuraava tapaaminen')
+      ]}
+    ]
+  };
+
+  const PRESETS = [GOLF, IDEA, WEEKLY, DEMO];
+
+  // ---------- storage ----------
+  function load(){ try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch(e){ return {}; } }
+  let storageOk = true;
+  const S = Object.assign({ formId: 'golf', drafts: {}, list: [], custom: [], settings: {} }, load());
+  if (!Array.isArray(S.list)) S.list = [];
+  if (!Array.isArray(S.custom)) S.custom = [];
+  if (!S.drafts || typeof S.drafts !== 'object') S.drafts = {};
+  S.settings = Object.assign({ lang: 'fi', cmds: true, auto: true, core: true }, S.settings);
+  function persist(){
+    try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch(e){ storageOk = false; }
+    if (!storageOk) say('exp', 'Selain ei tallenna luonnosta. Lataa tiedosto tai kopioi yhteenveto.', 'bad');
+  }
+  const allForms = () => PRESETS.concat(S.custom);
+
+  // ---------- state ----------
+  let FORM = null, FIELDS = [], BYID = {};
+  let V = {}, A = {}, free = '', idx = 0, currentId = null, dirty = false, mode = 'guided', INST = {};
+  const ovCtrl = {}, rows = {}, cnts = {};
+  let gCtrl = null, gId = null;
+  const cap = { dict: null, sample: null, dl: null };
+
+  const hasVal = v => Array.isArray(v) ? v.length > 0 : (v != null && String(v).trim() !== '');
+  const showVal = v => Array.isArray(v) ? v.join(', ') : (v == null ? '' : String(v));
+  function say(which, msg, kind){
+    const el = { fb: $('fb'), exp: $('expMsg'), fill: $('fillMsg'), sys: $('sysmsg'), imp: $('impMsg'), bk: $('bkMsg') }[which];
+    el.textContent = msg || '';
+    el.className = (which === 'sys' ? 'sysmsg' : 'fb') + (kind ? ' ' + kind : '');
+  }
+  // Browser implementations of the same interfaces the Claude viewer provides.
+  function makeWebSpeech(){
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return null;
+    let rec = null, want = false, state = 'idle', lang = 'fi-FI', stopWaiters = [];
+    const L = { partial: [], final: [], state: [] };
+    const emit = (k, e) => L[k].forEach(f => { try { f(e); } catch(_) {} });
+    const setState = (st, reason) => {
+      state = st; emit('state', { state: st, reason: reason });
+      if (st === 'idle') { const w = stopWaiters; stopWaiters = []; w.forEach(r => r()); }
+    };
+    const langCode = l => !l ? (navigator.language || 'fi-FI') : ({ fi: 'fi-FI', sv: 'sv-SE', en: 'en-US' }[l] || l);
+    function build(){
+      const r = new SR();
+      r.lang = lang; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
+      r.onstart = () => { if (state !== 'listening') setState('listening'); };
+      r.onresult = e => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const res = e.results[i], t = res[0].transcript;
+          if (res.isFinal) { emit('partial', { text: '' }); if (t.trim()) emit('final', { text: ' ' + t.trim() }); }
+          else interim += t;
+        }
+        if (interim) emit('partial', { text: interim });
+      };
+      r.onerror = e => {
+        const c = e.error;
+        if (c === 'not-allowed' || c === 'service-not-allowed') { want = false; setState('idle', 'not_granted'); }
+        else if (c === 'language-not-supported') { want = false; setState('idle', 'unavailable'); }
+        else if (c === 'network') { want = false; setState('idle', 'upstream_error'); }
+      };
+      r.onend = () => {
+        if (want) {
+          setTimeout(() => { if (want) { try { rec = build(); rec.start(); } catch(_) { want = false; setState('idle', 'upstream_error'); } } }, 120);
+        } else if (state !== 'idle') setState('idle', 'stopped');
+      };
+      return r;
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && want) { want = false; try { rec.abort(); } catch(_) {} setState('idle', 'hidden'); }
+    });
+    return {
+      start(opts){
+        if (want) return Promise.resolve();
+        lang = langCode(opts && opts.language);
+        want = true; setState('starting');
+        try { rec = build(); rec.start(); } catch(e) { want = false; setState('idle', 'upstream_error'); return Promise.reject({ code: 'upstream_error' }); }
+        return Promise.resolve();
+      },
+      stop(){
+        if (!want && state === 'idle') return Promise.resolve();
+        want = false;
+        const p = new Promise(res => { stopWaiters.push(res); setTimeout(res, 2000); });
+        try { rec.stop(); } catch(_) { setState('idle', 'stopped'); }
+        return p;
+      },
+      active: () => state !== 'idle',
+      onPartial: f => { L.partial.push(f); },
+      onFinal: f => { L.final.push(f); },
+      onState: f => { L.state.push(f); }
+    };
+  }
+  function makeDownloads(){
+    const MIME = { txt: 'text/plain;charset=utf-8', csv: 'text/csv;charset=utf-8', json: 'application/json' };
+    return { save(req){
+      return new Promise((res, rej) => {
+        try {
+          const ext = (req.filename.split('.').pop() || 'txt').toLowerCase();
+          const blob = req.data instanceof Blob ? req.data : new Blob([req.data], { type: MIME[ext] || 'text/plain' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = req.filename;
+          document.body.appendChild(a); a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+          res({ status: 'saved' });
+        } catch(e) { rej({ code: 'unavailable' }); }
+      });
+    } };
+  }
+  function getCap(name){
+    if (name === 'dictation') return Promise.resolve(makeWebSpeech());
+    if (name === 'downloads') return Promise.resolve(makeDownloads());
+    return Promise.resolve(null);
+  }
+
+  // ---------- fields from definition + instances ----------
+  const coreOn = () => S.settings.core && FIELDS.some(f => f.c);
+  const unmet = f => f.dep && V[f.dep[0]] !== f.dep[1];
+  const relevant = f => !unmet(f) && (!coreOn() || !!f.c);
+  function pushField(q, g, ins){
+    const f = Object.assign({}, q);
+    delete f._keys;
+    f.base = q.id; f.gid = g.id; f.g = ins ? g.name + ': ' + ins.name : g.name;
+    if (ins) { f.id = ins.k + '.' + q.id; f.inst = ins; if (q.dep) f.dep = [ins.k + '.' + q.dep[0], q.dep[1]]; }
+    if (f.t === 'yesno') f.o = YESNO;
+    FIELDS.push(f);
+  }
+  function buildFields(){
+    FIELDS = []; BYID = {};
+    FORM.groups.forEach(g => {
+      if (g.repeat) (INST[g.id] || []).forEach(ins => g.q.forEach(q => pushField(q, g, ins)));
+      else g.q.forEach(q => pushField(q, g, null));
+    });
+    FIELDS.forEach((f, i) => { f.i = i; BYID[f.id] = f; });
+  }
+  function defaultInst(form){
+    const out = {};
+    form.groups.forEach(g => { if (g.repeat) { out[g.id] = []; (g.repeat.defaults || []).forEach(n => addInstanceTo(out, g, n)); } });
+    return out;
+  }
+  function addInstanceTo(map, g, name){
+    const list = map[g.id] = map[g.id] || [];
+    if (list.length >= 12) return null;
+    const base = (name || g.repeat.noun).trim() || g.repeat.noun;
+    let nm = base, n = 2;
+    while (list.some(x => x.name.toLowerCase() === nm.toLowerCase())) nm = base + ' ' + n++;
+    const seq = 1 + list.reduce((m, x) => Math.max(m, parseInt(x.k.slice(g.id.length), 10) || 0), 0);
+    const ins = { k: g.id + seq, name: nm };
+    list.push(ins);
+    return ins;
+  }
+  const addInstance = (g, name) => addInstanceTo(INST, g, name);
+  function removeInstance(g, k){
+    INST[g.id] = (INST[g.id] || []).filter(x => x.k !== k);
+    Object.keys(V).forEach(id => { if (id.indexOf(k + '.') === 0) { delete V[id]; delete A[id]; } });
+  }
+
+  // ---------- matching ----------
+  const norm = s => (' ' + String(s).toLowerCase().replace(/[.,!?;:](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim() + ' ').trim();
+  function optKeys(f){
+    if (f._keys) return f._keys;
+    const arr = [];
+    f.o.forEach(op => op.k.forEach(k => arr.push({ k: k.toLowerCase(), o: op.l })));
+    arr.sort((a, b) => b.k.length - a.k.length);
+    return (f._keys = arr);
+  }
+  function matchOpts(f, text, multi){
+    let w = ' ' + norm(text) + ' ';
+    const hits = [];
+    for (const e of optKeys(f)) {
+      if (w.indexOf(e.k) >= 0) {
+        if (hits.indexOf(e.o) < 0) hits.push(e.o);
+        w = w.split(e.k).join(' ');
+        if (!multi) break;
+      }
+    }
+    return hits;
+  }
+  const YES = ['kyllä', 'kyll', 'joo', 'jep', 'jees', 'on', 'aivan', 'totta'];
+  const NO = ['ei', 'eipä', 'en'];
+  function parseYesNo(text){
+    const toks = norm(text).split(' ');
+    if (YES.indexOf(toks[0]) >= 0) return 'Kyllä';
+    if (NO.indexOf(toks[0]) >= 0) return 'Ei';
+    for (const t of toks) { if (YES.indexOf(t) >= 0) return 'Kyllä'; if (NO.indexOf(t) >= 0) return 'Ei'; }
+    return null;
+  }
+  const WORDNUM = { nolla: 0, yksi: 1, kaksi: 2, kolme: 3, neljä: 4, viisi: 5, kuusi: 6, seitsemän: 7, kahdeksan: 8, yhdeksän: 9, kymmenen: 10 };
+  function parseNum(text){
+    const s = String(text).replace(/ /g, ' ');
+    const m = s.match(/-?\d+(?:[ ]\d{3})*(?:[.,]\d+)?/);
+    if (m) return m[0].replace(/ /g, '').replace(',', '.');
+    for (const t of norm(s).split(' ')) if (Object.prototype.hasOwnProperty.call(WORDNUM, t)) return String(WORDNUM[t]);
+    return null;
+  }
+
+  // ---------- controls ----------
+  function mkControl(f, onUserFn){
+    let api;
+    if (f.t === 'text') {
+      const x = document.createElement('textarea');
+      x.rows = 3; x.setAttribute('aria-label', f.l);
+      x.addEventListener('input', () => onUserFn(f.id, x.value, api));
+      api = { el: x, set: v => { const s = showVal(v); if (x.value !== s) x.value = s; } };
+    } else if (f.t === 'num') {
+      const w = document.createElement('div'); w.className = 'numwrap';
+      const x = document.createElement('input');
+      x.type = 'text'; x.inputMode = 'decimal'; x.setAttribute('aria-label', f.l); x.autocomplete = 'off';
+      x.addEventListener('input', () => onUserFn(f.id, x.value, api));
+      w.appendChild(x);
+      if (f.u) { const u = document.createElement('span'); u.className = 'unit'; u.textContent = f.u; w.appendChild(u); }
+      api = { el: w, set: v => { const s = showVal(v); if (x.value !== s) x.value = s; } };
+    } else {
+      const box = document.createElement('div'); box.className = 'chips';
+      const multi = f.t === 'multi';
+      const labels = f.o.map(p => p.l);
+      const mk = (label, on, custom) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip' + (on ? ' on' : '') + (custom ? ' custom' : '');
+        b.textContent = label; b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.addEventListener('click', () => {
+          const cur = V[f.id];
+          if (multi) {
+            const arr = Array.isArray(cur) ? cur.slice() : [];
+            const k = arr.indexOf(label);
+            if (k >= 0) arr.splice(k, 1); else arr.push(label);
+            onUserFn(f.id, arr, api);
+          } else onUserFn(f.id, cur === label ? '' : label, api);
+          api.set(V[f.id]);
+        });
+        return b;
+      };
+      api = { el: box, set: v => {
+        box.textContent = '';
+        const sel = Array.isArray(v) ? v : (hasVal(v) ? [v] : []);
+        labels.forEach(l => box.appendChild(mk(l, sel.indexOf(l) >= 0, false)));
+        sel.filter(x => labels.indexOf(x) < 0).forEach(x => box.appendChild(mk(x, true, true)));
+      } };
+    }
+    return api;
+  }
+
+  function setValue(id, val, src, ai){
+    V[id] = val;
+    if (ai) A[id] = true; else delete A[id];
+    const ov = ovCtrl[id];
+    if (ov && ov !== src) ov.set(val);
+    if (gId === id && gCtrl && gCtrl !== src) gCtrl.set(val);
+    refreshRowsAround(id);
+    updateProgress(); touch();
+  }
+  const onUser = (id, val, src) => setValue(id, val, src, false);
+
+  function updateRow(id){
+    const r = rows[id], f = BYID[id]; if (!r || !f) return;
+    r.el.classList.toggle('done', hasVal(V[id]));
+    r.el.classList.toggle('dim', !relevant(f));
+    r.ai.hidden = !A[id];
+    let n = 0, tot = 0;
+    FIELDS.forEach(x => { if (x.g === f.g) { tot++; if (hasVal(V[x.id])) n++; } });
+    if (cnts[f.g]) cnts[f.g].textContent = n + '/' + tot;
+  }
+  // an answer can switch dependent questions on or off, so refresh the whole form's row state
+  function refreshRowsAround(id){ FIELDS.forEach(f => updateRow(f.id)); }
+  function updateProgress(){
+    const rel = FIELDS.filter(relevant);
+    const n = rel.filter(f => hasVal(V[f.id])).length;
+    $('prog').style.width = rel.length ? (100 * n / rel.length) + '%' : '0';
+  }
+
+  // ---------- overview ----------
+  function groupBlock(title, fields, ins, g){
+    const d = document.createElement('details'); d.className = 'grp'; d.open = true;
+    const s = document.createElement('summary');
+    const nm = document.createElement('span'); nm.textContent = title;
+    const c = document.createElement('span'); c.className = 'cnt';
+    s.appendChild(nm); s.appendChild(c); d.appendChild(s);
+    cnts[title] = c;
+    if (ins) {
+      const head = document.createElement('div'); head.className = 'insthead';
+      const inp = document.createElement('input'); inp.type = 'text'; inp.value = ins.name; inp.setAttribute('aria-label', 'Nimi'); inp.autocomplete = 'off';
+      inp.addEventListener('change', () => {
+        const v = inp.value.trim();
+        if (!v || v === ins.name) { inp.value = ins.name; return; }
+        if ((INST[g.id] || []).some(x => x !== ins && x.name.toLowerCase() === v.toLowerCase())) { inp.value = ins.name; say('exp', 'Samanniminen kohde on jo olemassa.', 'bad'); return; }
+        ins.name = v; rebuild();
+      });
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'btn small'; del.textContent = 'Poista';
+      head.appendChild(inp); head.appendChild(del); d.appendChild(head);
+      twoStep(del, 'Varmista', () => { removeInstance(g, ins.k); rebuild(); });
+    }
+    const list = document.createElement('div'); list.className = 'rows';
+    fields.forEach(f => {
+      const row = document.createElement('div'); row.className = 'frow';
+      const lab = document.createElement('button'); lab.type = 'button'; lab.className = 'lab';
+      const lt = document.createElement('span'); lt.textContent = f.l + (f.u && f.t === 'num' ? ' (' + f.u + ')' : '');
+      const ai = document.createElement('button'); ai.type = 'button'; ai.className = 'ai'; ai.textContent = 'Claude täytti, tarkista'; ai.hidden = true;
+      ai.addEventListener('click', () => { delete A[f.id]; updateRow(f.id); touch(); });
+      lab.appendChild(lt); lab.appendChild(ai);
+      lab.addEventListener('click', e => { if (e.target === ai) return; setCurrent(f.i); $('guided').scrollIntoView({ block: 'start' }); });
+      const ctl = document.createElement('div'); ctl.className = 'ctl';
+      const api = mkControl(f, onUser);
+      ctl.appendChild(api.el);
+      row.appendChild(lab); row.appendChild(ctl);
+      row.addEventListener('focusin', () => { if (idx !== f.i) setCurrent(f.i); });
+      list.appendChild(row);
+      ovCtrl[f.id] = api; rows[f.id] = { el: row, ai: ai };
+    });
+    d.appendChild(list);
+    return d;
+  }
+  function addBlock(g){
+    const b = document.createElement('div'); b.className = 'addblock';
+    const lbl = document.createElement('p'); lbl.className = 'lbl'; lbl.textContent = 'Lisää ' + g.repeat.noun;
+    const chips = document.createElement('div'); chips.className = 'chips';
+    g.repeat.names.forEach(n => {
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'chip add'; c.textContent = '+ ' + n;
+      c.addEventListener('click', () => addAndGo(g, n));
+      chips.appendChild(c);
+    });
+    const own = document.createElement('div'); own.className = 'own';
+    const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'Oma nimi'; inp.setAttribute('aria-label', 'Oma nimi'); inp.autocomplete = 'off';
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'btn small'; add.textContent = 'Lisää';
+    add.addEventListener('click', () => { if (inp.value.trim()) addAndGo(g, inp.value); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && inp.value.trim()) addAndGo(g, inp.value); });
+    own.appendChild(inp); own.appendChild(add);
+    b.appendChild(lbl); b.appendChild(chips); b.appendChild(own);
+    return b;
+  }
+  function addAndGo(g, name){
+    const ins = addInstance(g, name);
+    if (!ins) { say('exp', 'Kohteita voi olla enintään 12.', 'bad'); return; }
+    rebuild();
+    const first = FIELDS.find(f => f.inst === ins && relevant(f)) || FIELDS.find(f => f.inst === ins);
+    if (first) { setCurrent(first.i); $('guided').scrollIntoView({ block: 'start' }); }
+  }
+  function buildGroups(){
+    const box = $('groups'); box.textContent = '';
+    [ovCtrl, rows, cnts].forEach(m => Object.keys(m).forEach(k => delete m[k]));
+    FORM.groups.forEach(g => {
+      if (!g.repeat) box.appendChild(groupBlock(g.name, FIELDS.filter(f => f.gid === g.id), null, g));
+      else {
+        (INST[g.id] || []).forEach(ins => box.appendChild(groupBlock(g.name + ': ' + ins.name, FIELDS.filter(f => f.inst === ins), ins, g)));
+        box.appendChild(addBlock(g));
+      }
+    });
+  }
+  function applyValues(){ FIELDS.forEach(f => { if (ovCtrl[f.id]) ovCtrl[f.id].set(V[f.id]); updateRow(f.id); }); }
+  function rebuild(){
+    buildFields();
+    idx = Math.max(0, Math.min(FIELDS.length - 1, idx));
+    buildGroups(); applyValues(); updateProgress(); renderGuided(); touch();
+  }
+
+  // ---------- guided card ----------
+  function lastOfInst(f){
+    const mine = FIELDS.filter(x => x.inst === f.inst);
+    const rel = mine.filter(relevant);
+    return (rel.length ? rel : mine).slice(-1)[0] === f;
+  }
+  function renderGuided(){
+    const ex = $('gExtra'); ex.textContent = '';
+    if (!FIELDS.length) {
+      $('gGroup').textContent = ''; $('gNum').textContent = ''; $('gQ').textContent = 'Ei kysymyksiä';
+      $('gHint').textContent = 'Lisää ensin kohde alta.'; $('gControl').textContent = ''; gCtrl = null; gId = null; return;
+    }
+    const f = FIELDS[idx];
+    $('gGroup').textContent = f.g;
+    const rel = FIELDS.filter(relevant), pos = rel.indexOf(f);
+    $('gNum').textContent = pos >= 0 ? (pos + 1) + ' / ' + rel.length : 'ei ydinkysymys';
+    $('gQ').textContent = f.l;
+    $('gHint').textContent = f.h || '';
+    const box = $('gControl'); box.textContent = '';
+    gCtrl = mkControl(f, onUser); gId = f.id;
+    box.appendChild(gCtrl.el); gCtrl.set(V[f.id]);
+    $('partial').textContent = '';
+    FIELDS.forEach(x => rows[x.id] && rows[x.id].el.classList.toggle('cur', x.id === f.id));
+    if (f.inst && lastOfInst(f)) {
+      const g = FORM.groups.find(x => x.id === f.gid);
+      const l = document.createElement('p'); l.className = 'lbl'; l.textContent = 'Onko lisää (' + g.repeat.noun + ')? Lisää ja jatka suoraan.';
+      const chips = document.createElement('div'); chips.className = 'chips';
+      g.repeat.names.forEach(n => {
+        const c = document.createElement('button'); c.type = 'button'; c.className = 'chip add'; c.textContent = '+ ' + n;
+        c.addEventListener('click', () => addAndGo(g, n));
+        chips.appendChild(c);
+      });
+      ex.appendChild(l); ex.appendChild(chips);
+    }
+    $('prevBtn').disabled = mode !== 'guided' || !FIELDS.slice(0, idx).some(relevant);
+    $('nextBtn').disabled = mode !== 'guided';
+  }
+  function setCurrent(i){
+    if (!FIELDS.length) return;
+    idx = Math.max(0, Math.min(FIELDS.length - 1, i));
+    renderGuided(); say('fb', '');
+    if (mode !== 'guided') setMode('guided');
+    touch();
+  }
+  function go(dir){
+    if (!FIELDS.length) return;
+    let i = idx;
+    for (;;) { i += dir; if (i < 0 || i >= FIELDS.length || relevant(FIELDS[i])) break; }
+    if (i < 0) return;
+    if (i >= FIELDS.length) {
+      const miss = FIELDS.filter(f => relevant(f) && !hasVal(V[f.id])).length;
+      say('fb', miss ? 'Kaikki kysymykset käyty. Tyhjiä kenttiä: ' + miss + '. Tarkista ne alta.' : 'Kaikki kysymykset käyty ja kentät täytetty.', 'ok');
+      return;
+    }
+    setCurrent(i);
+  }
+  $('prevBtn').addEventListener('click', () => go(-1));
+  $('nextBtn').addEventListener('click', () => go(1));
+
+  // ---------- speech routing ----------
+  function stripCmd(t){ return t.replace(/[\s,.!?]*(seuraava|seuraavaksi|ohita)[\s,.!?]*$/i, '').trim(); }
+  function handleSpeech(text){
+    if (!FIELDS.length) return;
+    const n = norm(text);
+    if (S.settings.cmds) {
+      if (/^(ohita|seuraava|seuraavaksi)$/.test(n)) { go(1); return; }
+      if (/^(edellinen|takaisin|edellinen kysymys)$/.test(n)) { go(-1); return; }
+      if (/(^|\s)(seuraava|seuraavaksi|ohita)$/.test(n)) {
+        const rest = stripCmd(text);
+        if (rest) answer(FIELDS[idx], rest, true);
+        go(1); return;
+      }
+    }
+    answer(FIELDS[idx], text, false);
+  }
+  function answer(f, text, forceAdvance){
+    const clean = text.trim();
+    if (!clean) return;
+    const adv = () => { if (S.settings.auto && !forceAdvance) go(1); };
+    if (f.t === 'text') {
+      const cur = V[f.id] ? String(V[f.id]) : '';
+      setValue(f.id, (cur ? cur + ' ' : '') + clean, null);
+      say('fb', 'Lisätty: ' + clean, 'ok');
+    } else if (f.t === 'num') {
+      const n = parseNum(clean);
+      if (n == null) { say('fb', 'En kuullut lukua: "' + clean + '". Sano luku uudelleen.', 'bad'); return; }
+      setValue(f.id, n, null);
+      say('fb', '✓ ' + f.l + ': ' + n + (f.u ? ' ' + f.u : ''), 'ok');
+      adv();
+    } else if (f.t === 'yesno') {
+      const yn = parseYesNo(clean);
+      if (!yn) { say('fb', 'Sano kyllä tai ei. Kuulin: "' + clean + '"', 'bad'); return; }
+      setValue(f.id, yn, null);
+      say('fb', '✓ ' + f.l + ': ' + yn, 'ok');
+      adv();
+    } else if (f.t === 'choice') {
+      const hits = matchOpts(f, clean, false);
+      if (hits.length) { setValue(f.id, hits[0], null); say('fb', '✓ ' + f.l + ': ' + hits[0], 'ok'); adv(); }
+      else {
+        setValue(f.id, clean, null);
+        say('fb', 'Ei vastaa vaihtoehtoja, tallennettu sellaisenaan: "' + clean + '". Valitse vaihtoehto napista tai sano seuraava.', 'bad');
+      }
+    } else if (f.t === 'multi') {
+      const hits = matchOpts(f, clean, true);
+      const cur = Array.isArray(V[f.id]) ? V[f.id].slice() : [];
+      let arr = cur;
+      if (hits.length) {
+        const none = f.o.find(p => /^ei /i.test(p.l));
+        if (none && hits.indexOf(none.l) >= 0) arr = [none.l];
+        else { arr = none ? cur.filter(x => x !== none.l) : cur; hits.forEach(h => { if (arr.indexOf(h) < 0) arr.push(h); }); }
+        setValue(f.id, arr, null);
+        say('fb', '✓ ' + f.l + ': ' + arr.join(', ') + '. Sano lisää tai "seuraava".', 'ok');
+      } else {
+        arr.push(clean); setValue(f.id, arr, null);
+        say('fb', 'Ei vastaa vaihtoehtoja, lisätty sellaisenaan: "' + clean + '".', 'bad');
+      }
+    }
+  }
+
+  // ---------- dictation ----------
+  const recBtn = $('recBtn'), recLabel = $('recLabel');
+  function setRecUi(state){
+    recBtn.classList.toggle('live', state === 'listening');
+    recBtn.disabled = state === 'starting' || state === 'finishing';
+    recLabel.textContent = { listening: 'Pysäytä', starting: 'Käynnistetään…', finishing: 'Viimeistellään…' }[state] || 'Kuuntele';
+  }
+  const END_COPY = {
+    hidden: 'Kuuntelu keskeytyi, koska sivu meni piiloon. Vastaukset ovat tallessa. Paina "Kuuntele".',
+    time_limit: 'Yksi kuuntelu kestää enintään 60 minuuttia. Paina "Kuuntele".',
+    upstream_error: 'Mikrofoni tai puheentunnistus pätkähti. Vastaukset ovat tallessa. Paina "Kuuntele".',
+    rate_limited: 'Sanelua on käytössä liikaa juuri nyt. Yritä hetken päästä.',
+    not_granted: 'Mikrofonin käyttö on estetty. Salli se Chromen sivustoasetuksista ja Androidin sovellusluvista.',
+    unavailable: 'Sanelu ei ole käytettävissä tässä kielessä tai näkymässä.'
+  };
+  function startErr(e){
+    const code = e && e.code;
+    if (code === 'stopped') return;
+    if (code === 'unavailable' && $('lang').value) {
+      const name = $('lang').options[$('lang').selectedIndex].text;
+      $('lang').value = ''; S.settings.lang = ''; persist();
+      say('sys', name + ' ei ole sanelussa käytettävissä. Vaihdoin kieleksi "Selaimen oletus". Paina uudelleen.', 'bad');
+      return;
+    }
+    if (code === 'dismissed') { say('sys', 'Sanelu ei käynnistynyt, koska et vastannut lupakysymykseen. Yritä uudelleen.', 'bad'); return; }
+    if (code === 'no_gesture') { say('sys', 'Paina painiketta uudelleen.', 'bad'); return; }
+    say('sys', END_COPY[code] || END_COPY.upstream_error, 'bad');
+  }
+  recBtn.addEventListener('click', () => {
+    const d = cap.dict; if (!d) return;
+    if (d.active()) { d.stop().catch(() => {}); return; }
+    say('sys', '');
+    const lang = $('lang').value;
+    d.start(lang ? { language: lang } : undefined).catch(startErr);
+  });
+  let wl = null;
+  function lock(){
+    try {
+      if (navigator.wakeLock && document.visibilityState === 'visible' && !wl)
+        navigator.wakeLock.request('screen').then(l => { wl = l; l.addEventListener('release', () => { wl = null; }); }, () => {});
+    } catch(e){}
+  }
+  function unlock(){ try { if (wl) wl.release(); } catch(e){} wl = null; }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cap.dict && cap.dict.active()) lock(); });
+
+  function wireDictation(d){
+    d.onPartial(e => { $('partial').textContent = mode === 'guided' ? (e.text || '') : ''; });
+    d.onFinal(e => {
+      const t = e.text || '';
+      $('partial').textContent = '';
+      if (mode === 'free') {
+        const ta = $('freeTa');
+        ta.value += ta.value.trim() ? t : t.replace(/^\s+/, '');
+        ta.scrollTop = ta.scrollHeight;
+        free = ta.value; touch();
+      } else handleSpeech(t);
+    });
+    d.onState(e => {
+      setRecUi(e.state);
+      if (e.state === 'listening') { say('sys', 'Kuuntelee.', 'ok'); lock(); }
+      if (e.state === 'idle') {
+        unlock(); $('partial').textContent = '';
+        if (e.reason && END_COPY[e.reason]) say('sys', END_COPY[e.reason], 'bad');
+        else say('sys', 'Kuuntelu pysäytetty. Vastaukset ovat tallessa.');
+        saveDraft();
+      }
+    });
+    recBtn.disabled = false; setRecUi('idle');
+    say('sys', 'Valmis. Paina "Kuuntele" ja vastaa kysymyksiin.');
+  }
+
+  function setMode(m){
+    mode = m;
+    $('modeG').setAttribute('aria-pressed', m === 'guided');
+    $('modeF').setAttribute('aria-pressed', m === 'free');
+    $('guided').hidden = m !== 'guided';
+    $('free').hidden = m !== 'free';
+    $('prevBtn').disabled = m !== 'guided' || !FIELDS.slice(0, idx).some(relevant);
+    $('nextBtn').disabled = m !== 'guided';
+  }
+  $('modeG').addEventListener('click', () => setMode('guided'));
+  $('modeF').addEventListener('click', () => setMode('free'));
+
+  // ---------- sensitive data guard ----------
+  const HETU = /\b\d{6}[-+A-FU-Y]\d{3}[0-9A-FHJ-NPR-Y]\b/i;
+  const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b/;
+  const CARD = /\b(?:\d[ -]?){13,19}\b/;
+  function mask(s){
+    return s.replace(/\b\d{6}[-+A-FU-Y]\d{3}[0-9A-FHJ-NPR-Y]\b/gi, '[POISTETTU]')
+            .replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b/g, '[POISTETTU]')
+            .replace(/\b(?:\d[ -]?){13,19}\b/g, '[POISTETTU]');
+  }
+  function textSources(){
+    const arr = [free];
+    FIELDS.forEach(f => {
+      const v = V[f.id];
+      if (f.t === 'text' && hasVal(v)) arr.push(String(v));
+      else if ((f.t === 'choice' || f.t === 'multi') && hasVal(v)) (Array.isArray(v) ? v : [v]).forEach(x => { if (!f.o.some(p => p.l === x)) arr.push(String(x)); });
+    });
+    return arr;
+  }
+  function scan(){
+    const t = textSources().join('\n'), hits = [];
+    if (HETU.test(t)) hits.push('henkilötunnus');
+    if (IBAN.test(t)) hits.push('tilinumero');
+    if (CARD.test(t)) hits.push('pitkä numerosarja (kortti tai tili)');
+    $('sens').hidden = hits.length === 0;
+    $('sensList').textContent = hits.join(', ');
+    $('fillBtn').disabled = fillBusy || hits.length > 0 || !cap.sample;
+    return hits.length;
+  }
+  $('maskBtn').addEventListener('click', () => {
+    $('freeTa').value = mask($('freeTa').value); free = $('freeTa').value;
+    FIELDS.forEach(f => {
+      const v = V[f.id];
+      if (typeof v === 'string' && mask(v) !== v) setValue(f.id, mask(v), null, !!A[f.id]);
+      else if (Array.isArray(v)) { const m = v.map(mask); if (m.join('|') !== v.join('|')) setValue(f.id, m, null, !!A[f.id]); }
+    });
+    touch();
+  });
+
+  // ---------- fill fields with Claude ----------
+  let fillBusy = false, fctl = null;
+  const TYPE_FI = { text: 'teksti', num: 'luku', choice: 'yksi vaihtoehto', multi: 'useita vaihtoehtoja', yesno: 'Kyllä tai Ei' };
+  const ERR = {
+    not_granted: 'Et sallinut Clauden käyttöä tälle sivulle.',
+    sampling_disabled: 'Claude ei ole käytettävissä tällä tilillä.',
+    rate_limited: 'Liikaa pyyntöjä tai käyttöraja täynnä. Yritä myöhemmin uudelleen.',
+    session_expired: 'Kirjaudu uudelleen Claudeen ja yritä sitten.',
+    prompt_too_large: 'Teksti on liian pitkä. Käsittele se osissa.',
+    invalid_json: 'Clauden vastausta ei voitu lukea. Yritä uudelleen.',
+    refused: 'Claude ei käsitellyt tätä sisältöä.',
+    empty_completion: 'Claude ei tuottanut vastausta. Yritä uudelleen.',
+    upstream_error: 'Yhteys katkesi. Yritä uudelleen.'
+  };
+  function fieldLine(q){
+    let d = q.id + ' | ' + q.l + ' | ' + TYPE_FI[q.t];
+    if (q.t === 'choice' || q.t === 'multi') d += ' | vaihtoehdot: ' + q.o.map(p => p.l).join(' / ');
+    if (q.u) d += ' | yksikkö: ' + q.u;
+    return d;
+  }
+  function buildFillPrompt(){
+    const lines = [];
+    FORM.groups.forEach(g => {
+      if (!g.repeat) g.q.forEach(q => lines.push(fieldLine(q)));
+      else {
+        const names = (INST[g.id] || []).map(x => x.name).join(', ') || '(ei vielä)';
+        lines.push('');
+        lines.push('TOISTUVA RYHMÄ "' + g.id + '" (' + g.repeat.noun + '). Avain "' + g.id + '" on taulukko olioita: [{"_nimi": "<kohteen nimi>", "<tunnus>": arvo, ...}]. Yksi olio per ' + g.repeat.noun + '. Jo olemassa olevat nimet: ' + names + '. Käytä olemassa olevaa nimeä täsmälleen, jos teksti tarkoittaa sitä. Lisää uusi olio, jos tekstissä mainitaan uusi ' + g.repeat.noun + '. Kysymykset:');
+        g.q.forEach(q => lines.push('  ' + fieldLine(q)));
+        lines.push('');
+      }
+    });
+    let text = free.trim(); if (text.length > 200000) text = text.slice(0, 200000);
+    return [
+      'Olet avustaja, joka täyttää lomakkeen "' + FORM.name + '" puhutusta kuvauksesta. ' + (FORM.ctx || '') + ' Teksti on puheentunnistuksen tuottama, joten siinä voi olla kuulemisvirheitä.',
+      '',
+      'Kentät (muoto: tunnus | nimi | tyyppi | lisätiedot):',
+      lines.join('\n'),
+      '',
+      'Säännöt:',
+      '- Vastaa pelkällä JSON-oliolla. Avaimet ovat kenttien tunnuksia, toistuvissa ryhmissä ryhmän tunnus.',
+      '- Lisää vain kentät, joiden arvo selvästi ilmenee tekstistä. Älä arvaa. Jätä muut pois.',
+      '- Luku: pelkkä luku ilman yksikköä (esim. 1985 tai 120.5).',
+      '- Yksi vaihtoehto: täsmälleen yksi annetuista vaihtoehdoista. Useita vaihtoehtoja: taulukko annetuista vaihtoehdoista.',
+      '- Kyllä tai Ei: merkkijono "Kyllä" tai "Ei".',
+      '- Teksti: lyhyt ilmaus suomeksi tekstin sanoin.',
+      '- Älä muuta lukuja, summia tai päivämääriä.',
+      '',
+      'TEKSTI:',
+      text
+    ].join('\n');
+  }
+  function coerce(f, val){
+    if (val == null || val === '') return null;
+    if (f.t === 'num') return parseNum(String(val));
+    if (f.t === 'yesno') { const s = String(val).toLowerCase(); return s.indexOf('kyll') === 0 ? 'Kyllä' : (s === 'ei' ? 'Ei' : null); }
+    if (f.t === 'choice') { const h = matchOpts(f, String(val), false); return h.length ? h[0] : null; }
+    if (f.t === 'multi') {
+      const list = Array.isArray(val) ? val : [val];
+      const out = []; list.forEach(x => matchOpts(f, String(x), true).forEach(h => { if (out.indexOf(h) < 0) out.push(h); }));
+      return out.length ? out : null;
+    }
+    return String(val).slice(0, 500);
+  }
+  function setFillBusy(b){
+    fillBusy = b; $('stopFill').hidden = !b;
+    $('fillBtn').textContent = b ? 'Claude lukee…' : 'Täytä kentät Clauden kanssa';
+    scan();
+  }
+  $('freeTa').addEventListener('input', () => { free = $('freeTa').value; touch(); });
+  const sameName = (a, b) => { const x = norm(a), y = norm(b); return x === y || x.indexOf(y) >= 0 || y.indexOf(x) >= 0; };
+  function applyFill(obj){
+    let filled = 0, kept = 0, created = 0;
+    const pending = [];
+    // 1. toistuvat ryhmät: luo puuttuvat kohteet ensin
+    FORM.groups.forEach(g => {
+      if (!g.repeat) return;
+      const arr = Array.isArray(obj[g.id]) ? obj[g.id] : [];
+      arr.forEach(item => {
+        if (!item || typeof item !== 'object') return;
+        const nm = String(item._nimi || '').trim();
+        if (!nm) return;
+        let ins = (INST[g.id] || []).find(x => sameName(x.name, nm));
+        if (!ins) { ins = addInstance(g, nm); if (ins) created++; }
+        if (ins) pending.push({ g: g, ins: ins, item: item });
+      });
+    });
+    if (created) { buildFields(); buildGroups(); applyValues(); }
+    // 2. kentät
+    const put = (f, raw) => {
+      const val = coerce(f, raw);
+      if (val == null || (Array.isArray(val) && !val.length)) return;
+      if (hasVal(V[f.id])) { kept++; return; }
+      setValue(f.id, val, null, true); filled++;
+    };
+    FORM.groups.forEach(g => { if (!g.repeat) g.q.forEach(q => { if (q.id in obj && BYID[q.id]) put(BYID[q.id], obj[q.id]); }); });
+    pending.forEach(p => p.g.q.forEach(q => { const f = BYID[p.ins.k + '.' + q.id]; if (f && q.id in p.item) put(f, p.item[q.id]); }));
+    return { filled: filled, kept: kept, created: created };
+  }
+  $('fillBtn').addEventListener('click', () => {
+    if (!cap.sample || fillBusy) return;
+    if (free.trim().length < 30) { say('fill', 'Teksti on liian lyhyt. Kerro enemmän.', 'bad'); return; }
+    if (scan() > 0) return;
+    fctl = new AbortController(); setFillBusy(true); say('fill', 'Claude lukee kuvausta…');
+    cap.sample.json(buildFillPrompt(), { signal: fctl.signal, cache: false }).then(obj => {
+      const r = (obj && typeof obj === 'object' && !Array.isArray(obj)) ? applyFill(obj) : { filled: 0, kept: 0, created: 0 };
+      const empty = FIELDS.filter(f => relevant(f) && !hasVal(V[f.id])).length;
+      say('fill', 'Täytettiin ' + r.filled + ' kenttää' + (r.created ? ', lisättiin ' + r.created + ' uutta kohdetta' : '') + (r.kept ? ', ' + r.kept + ' jo vastattua jätettiin ennalleen' : '') + '. Tyhjiä: ' + empty + '. Tarkista Claude-merkityt kentät alta.', r.filled ? 'ok' : 'bad');
+      renderGuided(); saveDraft();
+    }, e => {
+      const code = e && e.code;
+      say('fill', code === 'cancelled' ? 'Pysäytetty.' : (ERR[code] || ERR.upstream_error), code === 'cancelled' ? '' : 'bad');
+    }).then(() => { setFillBusy(false); fctl = null; });
+  });
+  $('stopFill').addEventListener('click', () => { if (fctl) fctl.abort(); });
+
+  // ---------- import form from text ----------
+  let impCtl = null;
+  $('impText').addEventListener('input', () => { $('impBtn').disabled = !cap.sample || $('impText').value.trim().length < 20; });
+  const slugId = (s, used) => {
+    let b = String(s).toLowerCase().replace(/[äå]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '').slice(0, 14) || 'k';
+    let id = b, n = 2; while (used[id]) id = b + n++;
+    used[id] = 1; return id;
+  };
+  function buildImportPrompt(text, name){
+    return [
+      'Muunna alla oleva kysymyslista lomakemäärittelyksi. Lista voi olla kopioitu Microsoft Formsista tai kirjoitettu vapaasti. Säilytä kysymysten sanamuoto mahdollisimman tarkasti.',
+      '',
+      'Vastaa pelkällä JSON-oliolla tässä muodossa:',
+      '{"name": string, "groups": [{"name": string, "questions": [{"label": string, "type": "text"|"num"|"choice"|"multi"|"yesno", "options": [string], "unit": string|null, "hint": string|null}]}]}',
+      '',
+      'Säännöt:',
+      '- type "text": avoin vastaus tai päivämäärä. "num": luku. "choice": yksi vaihtoehto (myös pudotusvalikko ja luokitus, jolloin vaihtoehdot ovat esim. "1","2","3","4","5"). "multi": useita vaihtoehtoja. "yesno": kyllä tai ei.',
+      '- options vain choice- ja multi-kysymyksille, vähintään 2. Muille tyhjä taulukko.',
+      '- Jos lomakkeessa on osioita, tee jokaisesta oma ryhmä. Muuten yksi ryhmä nimeltä "Kysymykset".',
+      '- Enintään 120 kysymystä. Älä keksi kysymyksiä, jotka eivät ole listassa.',
+      name ? '- Lomakkeen nimi: ' + name : '- Keksi lomakkeelle lyhyt kuvaava nimi.',
+      '',
+      'KYSYMYSLISTA:',
+      text.slice(0, 40000)
+    ].join('\n');
+  }
+  function defFromJson(j){
+    if (!j || !Array.isArray(j.groups)) return null;
+    const used = {}; let total = 0; let titleField = null;
+    const groups = [];
+    j.groups.forEach((g, gi) => {
+      if (!g || !Array.isArray(g.questions)) return;
+      const q = [];
+      g.questions.forEach(x => {
+        if (!x || !x.label || total >= 120) return;
+        let t = ['text', 'num', 'choice', 'multi', 'yesno'].indexOf(x.type) >= 0 ? x.type : 'text';
+        const opts = Array.isArray(x.options) ? x.options.map(s => String(s).trim()).filter(Boolean).slice(0, 20) : [];
+        if ((t === 'choice' || t === 'multi') && opts.length < 2) t = 'text';
+        const f = { id: slugId(x.label, used), l: String(x.label).slice(0, 200), t: t, c: 1 };
+        if (t === 'choice' || t === 'multi') f.o = opts.map(s => o(s));
+        if (t === 'yesno') f.o = YESNO;
+        if (x.unit) f.u = String(x.unit).slice(0, 12);
+        if (x.hint) f.h = String(x.hint).slice(0, 200);
+        if (!titleField && t === 'text') titleField = f.id;
+        q.push(f); total++;
+      });
+      if (q.length) groups.push({ id: 'g' + gi, name: String(g.name || 'Kysymykset').slice(0, 60), q: q });
+    });
+    if (!groups.length) return null;
+    return { id: 'c' + Date.now().toString(36), name: String(j.name || 'Oma lomake').slice(0, 60), desc: 'Tuotu tekstistä.', titleField: titleField || groups[0].q[0].id, ctx: '', groups: groups, custom: true };
+  }
+  $('impBtn').addEventListener('click', () => {
+    if (!cap.sample) return;
+    impCtl = new AbortController();
+    $('impBtn').disabled = true; $('impStop').hidden = false; say('imp', 'Claude lukee kysymyksiä…');
+    cap.sample.json(buildImportPrompt($('impText').value, $('impName').value.trim()), { signal: impCtl.signal, cache: false, modelTier: 'default' }).then(j => {
+      const def = defFromJson(j);
+      if (!def) { say('imp', 'Kysymyksiä ei löytynyt. Tarkista liitetty teksti.', 'bad'); return; }
+      saveDraft();
+      S.custom.push(def); persist();
+      fillSelect(); switchForm(def.id);
+      const n = def.groups.reduce((s, g) => s + g.q.length, 0);
+      say('imp', 'Lomake "' + def.name + '" luotu: ' + n + ' kysymystä. Tarkista kysymykset ja tyypit alta.', 'ok');
+      $('impText').value = ''; $('impName').value = '';
+    }, e => {
+      const code = e && e.code;
+      say('imp', code === 'cancelled' ? 'Pysäytetty.' : (ERR[code] || ERR.upstream_error), code === 'cancelled' ? '' : 'bad');
+    }).then(() => { $('impStop').hidden = true; impCtl = null; $('impBtn').disabled = !cap.sample || $('impText').value.trim().length < 20; });
+  });
+  $('impStop').addEventListener('click', () => { if (impCtl) impCtl.abort(); });
+  $('delForm').addEventListener('click', function(){
+    const btn = this;
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = '1'; btn.textContent = 'Varmista'; btn.classList.add('armed');
+      setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'Poista lomake'; btn.classList.remove('armed'); }, 3500);
+      return;
+    }
+    delete btn.dataset.armed; btn.textContent = 'Poista lomake'; btn.classList.remove('armed');
+    const id = FORM.id;
+    S.custom = S.custom.filter(f => f.id !== id);
+    delete S.drafts[id];
+    S.list = S.list.filter(v => v.formId !== id);
+    persist(); fillSelect(); switchForm('golf', true); renderList();
+  });
+
+  // ---------- summary / export ----------
+  const pad = n => (n < 10 ? '0' : '') + n;
+  const dateStr = ts => new Date(ts || Date.now()).toLocaleDateString('fi-FI');
+  const titleOf = (form, vals) => showVal((vals || {})[form.titleField]);
+  function compose(){
+    const title = titleOf(FORM, V);
+    const L = [FORM.name + (title ? ': ' + title : ''), 'Päivä: ' + dateStr(), ''];
+    const order = []; FIELDS.forEach(f => { if (order.indexOf(f.g) < 0) order.push(f.g); });
+    order.forEach(gn => {
+      const lines = FIELDS.filter(f => f.g === gn && hasVal(V[f.id])).map(f => f.l + ': ' + showVal(V[f.id]) + (f.t === 'num' && f.u ? ' ' + f.u : ''));
+      if (lines.length) { L.push(gn.toUpperCase()); lines.forEach(x => L.push('- ' + x)); L.push(''); }
+    });
+    const miss = FIELDS.filter(f => relevant(f) && !hasVal(V[f.id])).map(f => (f.inst ? f.g + ': ' : '') + f.l);
+    if (miss.length) { L.push('PUUTTUVAT TIEDOT'); miss.forEach(x => L.push('- ' + x)); L.push(''); }
+    if (free.trim()) { L.push('VAPAA SANELU'); L.push(free.trim()); }
+    return L.join('\n').trim() + '\n';
+  }
+  const csvq = s => '"' + String(s).replace(/"/g, '""') + '"';
+  function composeCsv(){
+    const head = ['Päivä'].concat(FIELDS.map(f => f.g + ' / ' + f.l + (f.u ? ' (' + f.u + ')' : '')));
+    const row = [dateStr()].concat(FIELDS.map(f => showVal(V[f.id]).replace(/\s*\n\s*/g, ' ')));
+    return '﻿' + head.map(csvq).join(';') + '\r\n' + row.map(csvq).join(';') + '\r\n';
+  }
+  function slug(s){
+    return (s || '').toLowerCase().replace(/[äå]/g, 'a').replace(/ö/g, 'o').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  }
+  function fileName(ext){
+    const d = new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '-' + (slug(titleOf(FORM, V)) || slug(FORM.name) || 'lomake') + '.' + ext;
+  }
+  function saveFile(ext, data){
+    if (!cap.dl) return;
+    cap.dl.save({ filename: fileName(ext), data: data }).then(() => say('exp', 'Tiedosto tallennettu.', 'ok'), e => {
+      if (e && e.code === 'declined') return;
+      say('exp', 'Tiedoston tallennus ei onnistunut tässä näkymässä. Käytä "Kopioi yhteenveto".', 'bad');
+    });
+  }
+  $('txtBtn').addEventListener('click', () => saveFile('txt', compose()));
+  $('csvBtn').addEventListener('click', () => saveFile('csv', composeCsv()));
+  $('copyBtn').addEventListener('click', function(){
+    const btn = this, orig = btn.textContent, text = compose();
+    const done = ok => { btn.textContent = ok ? 'Kopioitu' : 'Kopiointi ei onnistunut'; setTimeout(() => { btn.textContent = orig; }, 1800); };
+    try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch(e){ done(false); }
+  });
+
+  // ---------- draft, forms, saved visits ----------
+  let saveTimer = null;
+  const snapshot = () => ({ V: V, A: A, free: free, idx: idx, id: currentId, INST: INST });
+  function saveDraft(){ if (!FORM) return; S.drafts[FORM.id] = JSON.parse(JSON.stringify(snapshot())); S.formId = FORM.id; persist(); }
+  function touch(){
+    dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 400);
+    scan();
+  }
+  function twoStep(btn, armedLabel, action, needs){
+    const orig = btn.textContent; let t = null;
+    btn.addEventListener('click', () => {
+      if (needs && !needs()) { action(); return; }
+      if (t) { clearTimeout(t); t = null; btn.textContent = orig; btn.classList.remove('armed'); action(); return; }
+      btn.textContent = armedLabel; btn.classList.add('armed');
+      t = setTimeout(() => { t = null; btn.textContent = orig; btn.classList.remove('armed'); }, 3500);
+    });
+  }
+  const hasUnsaved = () => dirty && (FIELDS.some(f => hasVal(V[f.id])) || free.trim().length > 0);
+
+  function fillSelect(){
+    const sel = $('formSel'); sel.textContent = '';
+    allForms().forEach(f => { const op = document.createElement('option'); op.value = f.id; op.textContent = f.name + (f.custom ? ' (oma)' : ''); sel.appendChild(op); });
+    if (FORM) sel.value = FORM.id;
+  }
+  function loadState(formId, st){
+    FORM = allForms().find(f => f.id === formId) || PRESETS[0];
+    S.formId = FORM.id;
+    st = st || {};
+    V = Object.assign({}, st.V || {}); A = Object.assign({}, st.A || {});
+    free = st.free || ''; currentId = st.id || null; idx = st.idx || 0;
+    INST = st.INST ? JSON.parse(JSON.stringify(st.INST)) : defaultInst(FORM);
+    FORM.groups.forEach(g => { if (g.repeat && !INST[g.id]) INST[g.id] = []; });
+    $('freeTa').value = free;
+    $('formSel').value = FORM.id; $('formDesc').textContent = FORM.desc || '';
+    $('delForm').hidden = !FORM.custom;
+    buildFields();
+    idx = Math.max(0, Math.min(Math.max(FIELDS.length - 1, 0), idx));
+    buildGroups(); applyValues(); updateProgress(); renderGuided(); setMode('guided');
+    dirty = false; scan();
+    say('fb', ''); say('fill', ''); say('exp', '');
+  }
+  function switchForm(formId, skipSave){
+    if (cap.dict && cap.dict.active()) cap.dict.stop().catch(() => {});
+    if (!skipSave) saveDraft();
+    loadState(formId, S.drafts[formId]);
+    persist();
+  }
+  $('formSel').addEventListener('change', () => switchForm($('formSel').value));
+
+  function applyVisit(m){
+    const form = allForms().find(f => f.id === m.formId);
+    if (!form) { say('exp', 'Tämän käynnin lomake on poistettu.', 'bad'); return; }
+    if (FORM.id !== form.id) saveDraft();
+    loadState(form.id, m);
+    saveDraft();
+  }
+  function newVisit(){
+    if (cap.dict && cap.dict.active()) cap.dict.stop().catch(() => {});
+    loadState(FORM.id, null); saveDraft(); window.scrollTo(0, 0);
+  }
+  function renderList(){
+    const box = $('list'); box.textContent = '';
+    if (!S.list.length) {
+      const p = document.createElement('p'); p.className = 'empty-list';
+      p.textContent = 'Ei vielä tallennettuja käyntejä. Paina "Tallenna käynti", kun lomake on täytetty.';
+      box.appendChild(p); return;
+    }
+    const list = document.createElement('div'); list.className = 'list';
+    S.list.slice().sort((a, b) => b.date - a.date).forEach(m => {
+      const form = allForms().find(f => f.id === m.formId);
+      const row = document.createElement('div'); row.className = 'row';
+      const info = document.createElement('div'); info.className = 'info';
+      const t = document.createElement('div'); t.className = 't'; t.textContent = (form ? titleOf(form, m.V) : '') || 'Nimetön käynti';
+      const n = Object.keys(m.V || {}).filter(k => hasVal(m.V[k])).length;
+      const d = document.createElement('div'); d.className = 'd'; d.textContent = (form ? form.name : 'Poistettu lomake') + ' · ' + dateStr(m.date) + ' · ' + n + ' vastausta';
+      info.appendChild(t); info.appendChild(d);
+      const btns = document.createElement('div'); btns.className = 'btns';
+      const open = document.createElement('button'); open.type = 'button'; open.className = 'btn small'; open.textContent = 'Avaa'; open.disabled = !form;
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'btn small'; del.textContent = 'Poista';
+      btns.appendChild(open); btns.appendChild(del); row.appendChild(info); row.appendChild(btns); list.appendChild(row);
+      twoStep(open, 'Korvaa nykyinen?', () => { applyVisit(m); window.scrollTo(0, 0); }, hasUnsaved);
+      twoStep(del, 'Varmista', () => {
+        S.list = S.list.filter(x => x.id !== m.id);
+        if (currentId === m.id) currentId = null;
+        persist(); renderList();
+      });
+    });
+    box.appendChild(list);
+  }
+  $('saveBtn').addEventListener('click', () => {
+    if (!FIELDS.some(f => hasVal(V[f.id])) && !free.trim()) { say('exp', 'Ei mitään tallennettavaa.', 'bad'); return; }
+    const snap = JSON.parse(JSON.stringify(snapshot()));
+    const rec = Object.assign({}, snap, { id: currentId || ('v' + Date.now().toString(36)), formId: FORM.id, date: Date.now() });
+    const i = S.list.findIndex(x => x.id === rec.id);
+    if (i >= 0) S.list[i] = rec; else S.list.push(rec);
+    currentId = rec.id; dirty = false; saveDraft(); renderList();
+    if (storageOk) say('exp', 'Käynti tallennettu.', 'ok');
+  });
+  twoStep($('newBtn'), 'Tyhjennä nykyinen?', newVisit, hasUnsaved);
+
+  // ---------- settings ----------
+  $('lang').value = S.settings.lang;
+  $('cmds').checked = !!S.settings.cmds;
+  $('auto').checked = !!S.settings.auto;
+  $('core').checked = !!S.settings.core;
+  $('lang').addEventListener('change', () => { S.settings.lang = $('lang').value; persist(); });
+  $('cmds').addEventListener('change', () => { S.settings.cmds = $('cmds').checked; persist(); });
+  $('auto').addEventListener('change', () => { S.settings.auto = $('auto').checked; persist(); });
+  $('core').addEventListener('change', () => {
+    S.settings.core = $('core').checked; persist();
+    applyValues(); updateProgress(); renderGuided(); setMode(mode);
+  });
+
+  // ---------- PWA extras ----------
+  $('copyFree').addEventListener('click', function(){
+    const btn = this, orig = btn.textContent;
+    const done = ok => { btn.textContent = ok ? 'Kopioitu' : 'Kopiointi ei onnistunut'; setTimeout(() => { btn.textContent = orig; }, 1800); };
+    try { navigator.clipboard.writeText($('freeTa').value).then(() => done(true), () => done(false)); } catch(e){ done(false); }
+  });
+  if (navigator.share) {
+    $('shareBtn').hidden = false;
+    $('shareBtn').addEventListener('click', async () => {
+      const text = compose();
+      try {
+        const file = new File([text], fileName('txt'), { type: 'text/plain' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: FORM.name });
+        else await navigator.share({ title: FORM.name, text: text });
+      } catch(e){}
+    });
+  }
+  $('bkExport').addEventListener('click', () => {
+    saveDraft();
+    const data = JSON.stringify({ app: 'puhelomake', v: 1, list: S.list, custom: S.custom, drafts: S.drafts }, null, 1);
+    const d = new Date();
+    cap.dl.save({ filename: 'puhelomake-varmuuskopio-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json', data: data })
+      .then(() => say('bk', 'Varmuuskopio tallennettu.', 'ok'), () => say('bk', 'Varmuuskopion tallennus ei onnistunut.', 'bad'));
+  });
+  $('bkFile').addEventListener('change', () => {
+    const f = $('bkFile').files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const j = JSON.parse(String(r.result));
+        if (!j || j.app !== 'puhelomake' || !Array.isArray(j.list) || !Array.isArray(j.custom)) throw new Error('muoto');
+        let n = 0;
+        j.custom.forEach(c => {
+          if (c && c.id && c.name && Array.isArray(c.groups) && !S.custom.some(x => x.id === c.id)) { S.custom.push(c); n++; }
+        });
+        let m = 0;
+        j.list.forEach(v => { if (v && v.id && v.formId && !S.list.some(x => x.id === v.id)) { S.list.push(v); m++; } });
+        persist(); fillSelect(); renderList();
+        say('bk', 'Tuotu ' + m + ' käyntiä ja ' + n + ' omaa lomaketta.', 'ok');
+      } catch(e) { say('bk', 'Tiedostoa ei voitu lukea. Valitse tästä sovelluksesta viety varmuuskopio.', 'bad'); }
+      $('bkFile').value = '';
+    };
+    r.readAsText(f);
+  });
+  let deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; $('installBtn').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
+  $('installBtn').addEventListener('click', async () => {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    try { await deferredInstall.userChoice; } catch(e){}
+    deferredInstall = null; $('installBtn').hidden = true;
+  });
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+
+  // ---------- init ----------
+  (function init(){
+    fillSelect();
+    const fid = allForms().some(f => f.id === S.formId) ? S.formId : 'golf';
+    loadState(fid, S.drafts[fid]);
+    renderList();
+    $('impBtn').disabled = true;
+
+    getCap('dictation').then(dd => {
+      cap.dict = dd;
+      if (dd) wireDictation(dd);
+      else { recBtn.disabled = true; say('sys', 'Tämä selain ei tue puheentunnistusta. Käytä Chromea. Voit vastata napeilla ja kirjoittamalla.', 'bad'); }
+    });
+    getCap('sample').then(s => {
+      cap.sample = s;
+      if (!s) { $('fillBtn').hidden = true; $('importBox').hidden = true; say('fill', 'Tässä sovelluksessa ei ole Claude-täyttöä. Kopioi teksti ja liitä se Puhelomake-artifactiin, jos haluat Clauden täyttävän kentät.'); }
+      scan();
+    });
+    getCap('downloads').then(dl => { cap.dl = dl; $('txtBtn').hidden = !dl; $('csvBtn').hidden = !dl; });
+  })();
+})();
+</script>
+</body>
+</html>
