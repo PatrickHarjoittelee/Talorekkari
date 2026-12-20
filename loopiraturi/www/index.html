@@ -125,9 +125,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .mic.recording{border-color:var(--rec);box-shadow:0 0 0 1px var(--rec),0 0 16px rgba(255,90,71,.35)}
 .mic-head{display:flex;align-items:center;gap:7px}
 .mic .badge{background:var(--ink);width:auto;min-width:34px;padding:0 6px}
-.mic .time{flex:1;min-width:0;font-family:var(--font-mono);font-weight:600;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mic .time{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-mono);font-weight:600;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .mic.recording .time{color:var(--rec)}
-.mic .vol{flex:0 1 80px;min-width:50px}
+.mic .vol{flex:0 0 72px}
 .mic .vol input{--tc:var(--t4)}
 .mic-btns{display:flex;gap:8px}
 .mbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:700;font-size:15px;padding:0 10px}
@@ -194,7 +194,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     <div style="grid-column:1/-1"><input type="range" id="bpm" min="60" max="180" step="1" value="96" aria-label="Tempo"></div>
     <div class="opts">
       <div><span class="lab">Silmukan pituus</span><div class="seg" id="seg-bars"></div></div>
-      <div><span class="lab">Tahdistus</span><div class="seg" id="seg-quant"></div></div>
+      <div><span class="lab">Padien tahdistus</span><div class="seg" id="seg-quant"></div></div>
+      <div><span class="lab">Mikkiraidat</span><div class="seg" id="seg-micsync"></div></div>
       <div><span class="lab">Klik</span><div class="seg" id="seg-click"></div></div>
     </div>
   </section>
@@ -285,7 +286,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function defaults() {
     return {
-      bpm: 96, bars: 2, quant: 1, click: false,
+      bpm: 96, bars: 2, quant: 1, click: false, micSync: true,
       scale: 'mollipent', root: 0, oct: 2,
       drums: [row([0, 6, 10]), row([4, 12]), row([0, 2, 4, 6, 8, 10, 12, 14]), row([12])],
       tracks: [
@@ -304,6 +305,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     if (s.bars === 1 || s.bars === 2 || s.bars === 4) d.bars = s.bars;
     if (s.quant === 0 || s.quant === 1 || s.quant === 2) d.quant = s.quant;
     d.click = !!s.click;
+    if (typeof s.micSync === 'boolean') d.micSync = s.micSync;
     if (SCALES[s.scale]) d.scale = s.scale;
     if (isNum(s.root)) d.root = clamp(Math.round(s.root), 0, 11);
     if (isNum(s.oct)) d.oct = clamp(Math.round(s.oct), 1, 6);
@@ -482,7 +484,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
 
   /* ---------- transport ---------- */
-  var playing = false, timer = null, nextTime = 0, curStep = 0, loopNo = 0, stepLog = [];
+  var playing = false, timer = null, nextTime = 0, curStep = 0, loopNo = 0, stepLog = [], absStep = 0;
   function total() { return state.bars * 16; }
   function stepDur() { return 60 / state.bpm / 4; }
 
@@ -516,7 +518,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     while (nextTime < ctx.currentTime + 0.12) {
       if (curStep >= total()) { curStep = 0; loopNo++; skip.clear(); }
       scheduleStep(curStep, nextTime);
-      stepLog.push({ step: curStep, time: nextTime });
+      stepLog.push({ step: curStep, time: nextTime, abs: absStep });
+      absStep++;
       if (stepLog.length > 96) stepLog.shift();
       nextTime += stepDur();
       curStep++;
@@ -525,10 +528,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function startTransport() {
     ensureAudio();
     if (playing) return;
-    playing = true; curStep = 0; loopNo = 0; stepLog = []; skip.clear();
+    playing = true; curStep = 0; loopNo = 0; stepLog = []; absStep = 0; skip.clear();
     nextTime = ctx.currentTime + 0.06;
     timer = setInterval(scheduler, 25);
     scheduler();
+    mics.forEach(function (m, j) { if (m.sync && m.want && !m.playing && !m.rec && m.buf && j !== micBusy) micPlay(j); });
     syncPlay();
   }
   function stopTransport() {
@@ -536,6 +540,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     playing = false;
     clearInterval(timer); timer = null; stepLog = [];
     killSound();
+    mics.forEach(function (m, j) { if (m.sync && m.playing) micPause(j, true); });
     passSnap = false;
     syncPlay();
     dirty = true;
@@ -641,16 +646,53 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   /* ---------- mic loops ---------- */
   var MIC_MAX = 60;
   var MIC_LIMIT = 8;
-  function newMic() { return { buf: null, peaks: null, src: null, gain: null, rec: null, playing: false, startedAt: 0, offset: 0, vol: 0.9 }; }
+  function newMic() {
+    return { buf: null, peaks: null, src: null, gain: null, rec: null, playing: false, want: false, startedAt: 0, offset: 0, rate: 1,
+      vol: 0.9, hidden: false, sync: false, bars: 0, phase: 0, recBpm: 96 };
+  }
   var mics = [newMic(), newMic(), newMic()];
+  var micBusy = -1;
   function visibleMics() { return mics.filter(function (m) { return !m.hidden; }).length; }
   var micEls = [], micCv = [];
 
   function fmtT(sec) { var m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ':' + (s < 10 ? '0' : '') + s; }
+  function barDur(bpm) { return 16 * 60 / bpm / 4; }
+  function micLat() { return (ctx.outputLatency || 0) + (ctx.baseLatency || 0) + 0.03; }
+
+  // Next bar line of the drum machine that is at least minAhead seconds away: { time, bar } (bar counts from transport start).
+  function nextBar(minAhead) {
+    var now = ctx.currentTime, last = null, e;
+    for (var i = 0; i < stepLog.length; i++) {
+      e = stepLog[i];
+      if (e.step % 16 === 0 && e.time >= now + minAhead) return { time: e.time, bar: e.abs / 16 };
+      last = e;
+    }
+    if (!last) return { time: now + 0.06, bar: 0 };
+    var togo = 16 - (last.step % 16), t = last.time + togo * stepDur(), abs = last.abs + togo;
+    while (t < now + minAhead) { t += 16 * stepDur(); abs += 16; }
+    return { time: t, bar: abs / 16 };
+  }
+
+  function micTeardown(r) {
+    r.sp.onaudioprocess = null;
+    try { r.src.disconnect(); r.sp.disconnect(); r.silent.disconnect(); } catch (e) { /* already disconnected */ }
+    r.stream.getTracks().forEach(function (t) { t.stop(); });
+  }
+  function micAbort(i) {
+    var m = mics[i];
+    if (!m.rec) return;
+    micTeardown(m.rec); m.rec = null;
+    syncMic(i);
+  }
+  function concatChunks(chunks, n) {
+    var out = new Float32Array(n), at = 0;
+    chunks.forEach(function (c) { out.set(c, at); at += c.length; });
+    return out;
+  }
 
   function micStart(i) {
     ensureAudio();
-    mics.forEach(function (m, j) { if (m.rec && j !== i) micStop(j); });
+    mics.forEach(function (m, j) { if (m.rec && j !== i) micStop(j, true); });
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       say('Mikrofoni ei ole käytettävissä tällä laitteella.');
       return;
@@ -661,37 +703,90 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       var src = ctx.createMediaStreamSource(stream);
       var sp = ctx.createScriptProcessor(4096, 1, 1);
       var silent = ctx.createGain(); silent.gain.value = 0;
-      var r = { stream: stream, src: src, sp: sp, silent: silent, chunks: [], peaks: [], t0: ctx.currentTime, n: 0 };
+      var r = { stream: stream, src: src, sp: sp, silent: silent, chunks: [], peaks: [], n: 0, t0: ctx.currentTime, capT0: null,
+        sync: state.micSync, bpm: state.bpm, startAt: 0, startBar: 0, endAt: 0, stopping: false };
+      if (r.sync) {
+        if (!playing) startTransport();
+        var nb = nextBar(0.02);
+        r.startAt = nb.time; r.startBar = nb.bar;
+      }
       sp.onaudioprocess = function (e) {
+        if (m.rec !== r) return;
         var d = new Float32Array(e.inputBuffer.getChannelData(0)), pk = 0;
         for (var k = 0; k < d.length; k++) { var a = Math.abs(d[k]); if (a > pk) pk = a; }
+        if (r.capT0 === null) r.capT0 = ctx.currentTime - d.length / ctx.sampleRate;
         r.chunks.push(d); r.peaks.push(pk); r.n += d.length;
-        if (r.n >= ctx.sampleRate * MIC_MAX) micStop(i);
+        if (r.sync && r.stopping && ctx.currentTime >= r.endAt + micLat() + 0.12) { micFinishSync(i); return; }
+        if (r.n >= ctx.sampleRate * MIC_MAX) micStop(i, true);
       };
       src.connect(sp); sp.connect(silent); silent.connect(ctx.destination);
       m.rec = r;
-      say('Nauhoitus raidalle M' + (i + 1) + '. Paina Lopeta, kun olet valmis.');
+      say(r.sync ? 'Nauhoitus alkaa seuraavan tahdin alusta. Lopeta päättää sen tahdin loppuun.' :
+        'Nauhoitus raidalle M' + (i + 1) + '. Paina Lopeta, kun olet valmis.');
       syncMic(i);
     }).catch(function () {
       say('Mikrofoni ei ole käytettävissä. Salli mikrofoni laitteen asetuksista: Asetukset, Sovellukset, Loopiraturi, Luvat.');
     });
   }
-  function micStop(i) {
+
+  function micStop(i, force) {
+    var m = mics[i], r = m.rec;
+    if (!r) return;
+    if (!r.sync) { micFinishFree(i); return; }
+    var now = ctx.currentTime;
+    if (now < r.startAt) { micAbort(i); say('Nauhoitus peruttu ennen tahdin alkua.'); return; }
+    if (!r.stopping && !force && playing) {
+      var bd = 16 * stepDur(), endAt = nextBar(0.02).time;
+      while (endAt - r.startAt < bd * 0.9) endAt += bd;
+      r.endAt = endAt; r.stopping = true;
+      say('Nauhoitus päättyy tahdin loppuun.');
+      syncMic(i);
+      return;
+    }
+    micFinishSync(i);
+  }
+
+  function micFinishFree(i) {
     var m = mics[i], r = m.rec;
     if (!r) return;
     m.rec = null;
-    r.sp.onaudioprocess = null;
-    try { r.src.disconnect(); r.sp.disconnect(); r.silent.disconnect(); } catch (e) { /* already disconnected */ }
-    r.stream.getTracks().forEach(function (t) { t.stop(); });
+    micTeardown(r);
     if (r.n < ctx.sampleRate * 0.25) { say('Nauhoitus jäi liian lyhyeksi.'); syncMic(i); return; }
-    var buf = ctx.createBuffer(1, r.n, ctx.sampleRate), ch = buf.getChannelData(0), at = 0;
-    r.chunks.forEach(function (c) { ch.set(c, at); at += c.length; });
+    var buf = ctx.createBuffer(1, r.n, ctx.sampleRate), ch = buf.getChannelData(0);
+    ch.set(concatChunks(r.chunks, r.n));
     var fade = Math.min(256, Math.floor(r.n / 4));
     for (var k = 0; k < fade; k++) { var g = k / fade; ch[k] *= g; ch[r.n - 1 - k] *= g; }
-    m.buf = buf; m.peaks = computePeaks(buf, 600); m.offset = 0;
+    m.buf = buf; m.peaks = computePeaks(buf, 600); m.offset = 0; m.sync = false; m.bars = 0;
     micPlay(i);
     say('Raita M' + (i + 1) + ' silmukoi nyt, ' + buf.duration.toFixed(1) + ' s.');
     syncMic(i);
+  }
+
+  function micFinishSync(i) {
+    var m = mics[i], r = m.rec;
+    if (!r) return;
+    m.rec = null;
+    micTeardown(r);
+    var sr = ctx.sampleRate, bd = barDur(r.bpm);
+    var endT = Math.min(r.stopping ? r.endAt : Infinity, ctx.currentTime);
+    var N = Math.max(1, Math.round((endT - r.startAt) / bd));
+    if (r.capT0 === null || r.n < sr * 0.25) { say('Nauhoitus jäi liian lyhyeksi.'); syncMic(i); return; }
+    var L = Math.round(N * bd * sr), raw = concatChunks(r.chunks, r.n);
+    var s0 = Math.round((r.startAt - r.capT0 + micLat()) * sr);
+    var buf = ctx.createBuffer(1, L, sr), ch = buf.getChannelData(0);
+    for (var k = 0; k < L; k++) { var idx = s0 + k; ch[k] = (idx >= 0 && idx < raw.length) ? raw[idx] : 0; }
+    var fade = 96;
+    for (var f = 0; f < fade; f++) { var g = f / fade; ch[f] *= g; ch[L - 1 - f] *= g; }
+    m.buf = buf; m.peaks = computePeaks(buf, 600); m.offset = 0;
+    m.sync = true; m.bars = N; m.recBpm = r.bpm; m.phase = ((r.startBar % N) + N) % N;
+    micPlay(i);
+    say('Raita M' + (i + 1) + ': ' + (N === 1 ? '1 tahti' : N + ' tahtia') + ', soi rumpukoneen tahdissa.');
+    syncMic(i);
+  }
+
+  function micPosSec(i) {
+    var m = mics[i];
+    return (m.offset + Math.max(0, ctx.currentTime - m.startedAt) * m.rate) % m.buf.duration;
   }
   function micPlay(i) {
     var m = mics[i];
@@ -699,24 +794,40 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     ensureAudio();
     if (!m.gain) { m.gain = ctx.createGain(); m.gain.connect(master); }
     m.gain.gain.value = m.vol;
+    m.want = true;
+    var when, off = m.offset % m.buf.duration;
+    if (m.sync) {
+      if (!playing) { micBusy = i; startTransport(); micBusy = -1; }
+      var nb = nextBar(0.03), N = m.bars;
+      off = ((((nb.bar - m.phase) % N) + N) % N) * barDur(m.recBpm);
+      when = nb.time; m.rate = state.bpm / m.recBpm;
+    } else {
+      when = ctx.currentTime; m.rate = 1;
+    }
     var s = ctx.createBufferSource();
-    s.buffer = m.buf; s.loop = true;
+    s.buffer = m.buf; s.loop = true; s.playbackRate.value = m.rate;
     s.connect(m.gain);
-    s.start(0, m.offset % m.buf.duration);
-    m.src = s; m.startedAt = ctx.currentTime; m.playing = true;
+    s.start(when, off);
+    m.src = s; m.startedAt = when; m.offset = off; m.playing = true;
     syncMic(i);
   }
-  function micPause(i) {
+  function micPause(i, keepWant) {
     var m = mics[i];
-    if (!m.playing) return;
-    m.offset = (m.offset + ctx.currentTime - m.startedAt) % m.buf.duration;
+    if (!keepWant) m.want = false;
+    if (!m.playing) { syncMic(i); return; }
+    m.offset = m.sync ? 0 : micPosSec(i);
     try { m.src.stop(); m.src.disconnect(); } catch (e) { /* ignore */ }
     m.src = null; m.playing = false;
     syncMic(i);
   }
+  function micToggle(i) {
+    var m = mics[i];
+    if (m.playing || m.want) micPause(i); else micPlay(i);
+  }
   function micClear(i) {
-    micStop(i); micPause(i);
-    var m = mics[i]; m.buf = null; m.peaks = null; m.offset = 0;
+    micAbort(i); micPause(i);
+    var m = mics[i];
+    m.buf = null; m.peaks = null; m.offset = 0; m.sync = false; m.bars = 0; m.want = false;
     syncMic(i);
     say('Nauhoitus poistettu raidalta M' + (i + 1) + '.');
   }
@@ -728,9 +839,22 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     say('Raita M' + (i + 1) + ' suljettu.');
   }
   function micFrac(i) {
-    var m = mics[i]; if (!m.buf) return 0;
+    var m = mics[i];
+    if (!m.buf) return 0;
     var d = m.buf.duration;
-    return m.playing ? ((m.offset + ctx.currentTime - m.startedAt) % d) / d : (m.offset % d) / d;
+    return (m.playing ? micPosSec(i) : (m.offset % d)) / d;
+  }
+  // Keep synced loops in step with the drum machine when the tempo changes.
+  function micRetune() {
+    if (!ctx) return;
+    var now = ctx.currentTime;
+    mics.forEach(function (m, i) {
+      if (!m.sync || !m.playing) return;
+      var r = state.bpm / m.recBpm;
+      if (now >= m.startedAt) { m.offset = micPosSec(i); m.startedAt = now; }
+      m.rate = r;
+      try { m.src.playbackRate.setValueAtTime(r, now); } catch (e) { /* ignore */ }
+    });
   }
 
   function buildMics() {
@@ -778,7 +902,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
           if (mics[i].gain) mics[i].gain.gain.value = mics[i].vol;
         });
         $('.rec', el).addEventListener('click', function () { if (mics[i].rec) micStop(i); else micStart(i); });
-        $('.mplay', el).addEventListener('click', function () { if (mics[i].playing) micPause(i); else micPlay(i); });
+        $('.mplay', el).addEventListener('click', function () { micToggle(i); });
         $('.clr', el).addEventListener('click', function () { micClear(i); });
         $('.mclose', el).addEventListener('click', function () { micClose(i); });
         syncMic(i);
@@ -788,6 +912,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function syncMic(i) {
     var el = micEls[i], m = mics[i], recording = !!m.rec;
     if (!el) return;
+    var on = m.playing || m.want;
     el.classList.toggle('recording', recording);
     var rb = $('.rec', el), pb = $('.mplay', el), cb = $('.clr', el);
     rb.setAttribute('aria-pressed', String(recording));
@@ -797,10 +922,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>' :
       '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>';
     pb.disabled = !m.buf || recording;
-    pb.setAttribute('aria-pressed', String(m.playing));
-    $('span', pb).textContent = m.playing ? 'Tauko' : 'Soita';
-    pb.setAttribute('aria-label', (m.playing ? 'Pysäytä mikkiraita ' : 'Soita mikkiraita ') + (i + 1));
-    pb.firstChild.outerHTML = m.playing ?
+    pb.setAttribute('aria-pressed', String(on));
+    $('span', pb).textContent = on ? 'Tauko' : 'Soita';
+    pb.setAttribute('aria-label', (on ? 'Pysäytä mikkiraita ' : 'Soita mikkiraita ') + (i + 1));
+    pb.firstChild.outerHTML = on ?
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>' :
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>';
     cb.disabled = !m.buf && !recording;
@@ -808,20 +933,37 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function drawMic(i) {
     var cv = micCv[i]; if (!cv || !cv._w) return;
-    var m = mics[i], g = cv.getContext('2d'), w = cv._w, h = cv._h, mid = h / 2;
+    var m = mics[i], g = cv.getContext('2d'), w = cv._w, h = cv._h, mid = h / 2, now = ctx ? ctx.currentTime : 0;
     g.setTransform(cv._dpr, 0, 0, cv._dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     var el = micEls[i], tm = $('.time', el);
     if (m.rec) {
-      var pk = m.rec.peaks, nb = Math.floor(w / 3);
-      g.fillStyle = C.rec;
-      for (var k = 0; k < nb; k++) {
-        var idx = pk.length - nb + k; if (idx < 0) continue;
-        var bh = Math.max(2, Math.min(1, pk[idx] * 1.4) * (h - 8));
-        g.fillRect(k * 3, mid - bh / 2, 2, bh);
+      var r = m.rec, waiting = r.sync && now < r.startAt;
+      if (waiting) {
+        g.fillStyle = C.grid; g.fillRect(0, mid, w, 1);
+      } else {
+        var pk = r.peaks, nb = Math.floor(w / 3);
+        g.fillStyle = C.rec;
+        for (var k = 0; k < nb; k++) {
+          var idx = pk.length - nb + k; if (idx < 0) continue;
+          var bh = Math.max(2, Math.min(1, pk[idx] * 1.4) * (h - 8));
+          g.fillRect(k * 3, mid - bh / 2, 2, bh);
+        }
       }
-      tm.textContent = fmtT(ctx.currentTime - m.rec.t0) + ' / ' + fmtT(MIC_MAX);
+      if (r.sync) {
+        tm.textContent = waiting ? 'Odottaa tahtia…' :
+          (r.stopping ? 'Päättyy tahtiin…' : 'Tahti ' + (Math.floor((now - r.startAt) / (16 * stepDur())) + 1));
+      } else {
+        tm.textContent = fmtT(now - r.t0) + ' / ' + fmtT(MIC_MAX);
+      }
     } else if (m.buf) {
+      if (m.sync) {
+        var beats = m.bars * 4;
+        for (var b = 1; b < beats; b++) {
+          g.fillStyle = (b % 4 === 0) ? C.bar : C.grid;
+          g.fillRect(Math.round(b / beats * w), 0, (b % 4 === 0) ? 2 : 1, h);
+        }
+      }
       g.fillStyle = C.t4;
       var pks = m.peaks;
       for (var px = 0; px < w; px += 2) {
@@ -829,9 +971,13 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         var b2 = Math.max(1.5, a * (h - 8));
         g.fillRect(px, mid - b2 / 2, 1.5, b2);
       }
-      g.fillStyle = C.accent;
-      g.fillRect(Math.round(micFrac(i) * w) - 1, 0, 2, h);
-      tm.textContent = fmtT(m.buf.duration) + ' · ' + (m.playing ? 'silmukoi' : 'tauolla');
+      if (!m.playing || now >= m.startedAt) {
+        g.fillStyle = C.accent;
+        g.fillRect(Math.round(micFrac(i) * w) - 1, 0, 2, h);
+      }
+      var len = m.sync ? (m.bars === 1 ? '1 tahti' : m.bars + ' tahtia') : fmtT(m.buf.duration);
+      var st = m.playing ? (now < m.startedAt ? 'odottaa tahtia' : 'silmukoi') : (m.want ? 'odottaa rumpukonetta' : 'tauolla');
+      tm.textContent = len + ' · ' + st;
     } else {
       g.fillStyle = C.grid; g.fillRect(0, mid, w, 1);
       tm.textContent = 'Ei nauhoitusta';
@@ -1151,13 +1297,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       function () { return state.bars; }, function (v) { state.bars = v; persist(); }, 'Silmukan pituus tahteina');
     buildSeg($('#seg-quant'), [{ t: 'Vapaa', v: 0 }, { t: '1/8', v: 2 }, { t: '1/16', v: 1 }],
       function () { return state.quant; }, function (v) { state.quant = v; persist(); }, 'Nauhoituksen tahdistus');
+    buildSeg($('#seg-micsync'), [{ t: 'Vapaa', v: false }, { t: 'Tahtiin', v: true }],
+      function () { return state.micSync; }, function (v) { state.micSync = v; persist(); }, 'Mikkiraitojen tahdistus rumpukoneeseen');
     buildSeg($('#seg-click'), [{ t: 'Pois', v: false }, { t: 'Päällä', v: true }],
       function () { return state.click; }, function (v) { state.click = v; persist(); }, 'Metronomin klik');
 
     var bpm = $('#bpm');
-    bpm.addEventListener('input', function () { state.bpm = +bpm.value; syncBpm(); persist(); });
-    $('#bpm-dn').addEventListener('click', function () { state.bpm = clamp(state.bpm - 1, 60, 180); syncBpm(); persist(); });
-    $('#bpm-up').addEventListener('click', function () { state.bpm = clamp(state.bpm + 1, 60, 180); syncBpm(); persist(); });
+    bpm.addEventListener('input', function () { state.bpm = +bpm.value; syncBpm(); micRetune(); persist(); });
+    $('#bpm-dn').addEventListener('click', function () { state.bpm = clamp(state.bpm - 1, 60, 180); syncBpm(); micRetune(); persist(); });
+    $('#bpm-up').addEventListener('click', function () { state.bpm = clamp(state.bpm + 1, 60, 180); syncBpm(); micRetune(); persist(); });
     $('#play').addEventListener('click', function () { if (playing) stopTransport(); else startTransport(); });
     $('#undo').addEventListener('click', undo);
     $('#mic-add').addEventListener('click', addMic);
