@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Loopiraturi</title>
+<style>
+@font-face{font-family:'Big Shoulders Display';font-weight:800;font-style:normal;font-display:swap;src:url(fonts/big-shoulders-display-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:'Big Shoulders Display';font-weight:900;font-style:normal;font-display:swap;src:url(fonts/big-shoulders-display-latin-900-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:500;font-style:normal;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:600;font-style:normal;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:700;font-style:normal;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:500;font-style:normal;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:600;font-style:normal;font-display:swap;src:url(fonts/ibm-plex-mono-latin-600-normal.woff2) format('woff2')}
+:root{
+  /* Layout: one hardware unit in a single column. Transport, drum grid, four loop lanes, then pads at the thumb. */
+  --body:#0a2325;
+  --panel:#0f3235;
+  --inset:#071d1f;
+  --line:#1f5256;
+  --ink:#e7f0ea;
+  --muted:#8fb3ac;
+  --accent:#f4b73a;
+  --rec:#ff5a47;
+  --t1:#f4b73a;
+  --t2:#4fd1a5;
+  --t3:#8fb8ff;
+  --t4:#e7f0ea;
+  --font-display:'Big Shoulders Display','Barlow Condensed','Arial Narrow',Impact,sans-serif;
+  --font-ui:'Barlow Semi Condensed','Arial Narrow',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--body);color:var(--ink);font-family:var(--font-ui);font-size:16px;line-height:1.35;-webkit-text-size-adjust:100%}
+body{padding:max(14px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+button,select,input{font:inherit;color:inherit}
+button{touch-action:manipulation;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.unit{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:4px 2px 2px}
+h1{margin:0;font-family:var(--font-display);font-weight:900;font-size:clamp(38px,11vw,54px);line-height:.9;letter-spacing:.02em;text-transform:uppercase;color:var(--accent)}
+.brand p{margin:6px 0 0;color:var(--muted);font-size:14px;max-width:26ch;text-wrap:balance}
+.pos{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.pos-bar{font-family:var(--font-mono);font-weight:600;font-size:20px;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.leds{display:flex;gap:6px}
+.leds i{width:14px;height:14px;border-radius:50%;background:var(--inset);border:1px solid var(--line);display:block}
+.leds i.on{background:var(--accent);border-color:var(--accent);box-shadow:0 0 10px 1px rgba(244,183,58,.65)}
+.leds i.on.first{background:var(--rec);border-color:var(--rec);box-shadow:0 0 10px 1px rgba(255,90,71,.7)}
+
+.status{margin:0;min-height:1.4em;padding:0 2px;color:var(--muted);font-size:14px}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.head{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.head h2{margin:0;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.head::after{content:"";flex:1;height:1px;background:var(--line);order:1}
+.head .tools{order:2;display:flex;gap:6px}
+.lab{display:block;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.tbtn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:13px;font-weight:600;color:var(--ink)}
+.tbtn:hover:not(:disabled){border-color:var(--muted)}
+.tbtn:disabled{opacity:.4;cursor:default}
+
+/* transport */
+.transport{display:grid;grid-template-columns:auto 1fr;gap:12px 14px;align-items:center}
+.play{display:flex;align-items:center;justify-content:center;gap:10px;min-width:150px;height:64px;padding:0 18px;border-radius:12px;border:2px solid var(--accent);background:var(--accent);color:#2a1d00;font-family:var(--font-display);font-weight:900;font-size:24px;letter-spacing:.06em;text-transform:uppercase}
+.play svg{width:22px;height:22px;fill:currentColor;flex:none}
+.play[aria-pressed="true"]{background:transparent;color:var(--accent)}
+.bpm .bpm-row{display:flex;align-items:center;gap:8px}
+.bpm button{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--inset);font-size:22px;line-height:1;padding:0}
+.bpm output{font-family:var(--font-mono);font-weight:600;font-size:28px;min-width:3ch;text-align:center;font-variant-numeric:tabular-nums}
+.bpm .unit-lab{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.12em}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;width:100%;height:28px;margin:0;accent-color:var(--accent)}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--inset);border:1px solid var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--inset);border:1px solid var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--tc,var(--accent));border:2px solid var(--body);margin-top:-8px}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--tc,var(--accent));border:2px solid var(--body)}
+.opts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 18px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--inset)}
+.seg button{border:0;background:transparent;padding:7px 12px;font-size:14px;font-weight:600;color:var(--muted);border-right:1px solid var(--line);min-width:44px}
+.seg button:last-child{border-right:0}
+.seg button[aria-checked="true"]{background:var(--accent);color:#2a1d00}
+
+/* drums */
+.legend{margin:-4px 0 10px;color:var(--muted);font-size:13px}
+.drows{display:flex;flex-direction:column;gap:6px}
+.drow{display:flex;align-items:center;gap:8px}
+.dlabel{flex:none;width:26px;font-family:var(--font-mono);font-weight:600;font-size:12px;color:var(--muted)}
+.cells{flex:1;display:flex;gap:7px;min-width:0}
+.grp{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;min-width:0}
+.cell{height:36px;padding:0;min-width:0;border-radius:4px;border:1px solid var(--line);background:var(--inset)}
+.grp:nth-child(odd) .cell{background:#0a2a2d}
+.cell[aria-pressed="true"]{background:var(--accent);border-color:var(--accent)}
+.cell.now{box-shadow:inset 0 0 0 2px var(--ink)}
+.cell[aria-pressed="true"].now{background:var(--ink);border-color:var(--ink)}
+
+/* lanes */
+.lanes{display:flex;flex-direction:column;gap:8px}
+.lane{border:1px solid var(--line);border-radius:11px;background:var(--inset);padding:8px;display:flex;flex-direction:column;gap:8px}
+.lane.active{border-color:var(--tc)}
+.lane.armed{border-color:var(--rec);box-shadow:0 0 0 1px var(--rec),0 0 16px rgba(255,90,71,.35)}
+.lane.muted .strip{opacity:.4}
+.lane-head{display:flex;align-items:center;gap:7px}
+.badge{flex:none;width:28px;height:28px;border-radius:7px;background:var(--tc);color:#08201f;font-family:var(--font-mono);font-weight:600;font-size:15px;display:grid;place-items:center}
+.lane select{min-width:0;flex:1 1 70px;max-width:130px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 6px;font-size:14px;font-weight:600}
+.lane .vol{flex:1 1 60px;min-width:50px}
+.lane-head button{flex:none;width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;padding:0;font-weight:700;font-size:15px}
+.lane-head .rec i{width:14px;height:14px;border-radius:50%;background:var(--rec);display:block}
+.lane-head .rec[aria-pressed="true"]{background:var(--rec);border-color:var(--rec)}
+.lane-head .rec[aria-pressed="true"] i{background:#fff}
+.lane-head .mute[aria-pressed="true"]{background:var(--ink);color:#08201f;border-color:var(--ink)}
+.file{flex:1 1 70px;min-width:0;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px dashed var(--muted);border-radius:8px;padding:6px 10px;font-size:14px;font-weight:600;cursor:pointer;overflow:hidden}
+.file:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.file.drag{border-color:var(--accent);background:#14393c}
+.file span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.strip{display:block;width:100%;height:52px;border-radius:7px;background:var(--body)}
+
+
+/* mic loops */
+.mics{display:flex;flex-direction:column;gap:8px}
+.mic{border:1px solid var(--line);border-radius:11px;background:var(--inset);padding:8px;display:flex;flex-direction:column;gap:8px}
+.mic.recording{border-color:var(--rec);box-shadow:0 0 0 1px var(--rec),0 0 16px rgba(255,90,71,.35)}
+.mic-head{display:flex;align-items:center;gap:7px}
+.mic .badge{background:var(--ink);width:auto;min-width:34px;padding:0 6px}
+.mic .time{flex:1;min-width:0;font-family:var(--font-mono);font-weight:600;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mic.recording .time{color:var(--rec)}
+.mic .vol{flex:0 1 80px;min-width:50px}
+.mic .vol input{--tc:var(--t4)}
+.mic-btns{display:flex;gap:8px}
+.mbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:700;font-size:15px;padding:0 10px}
+.mbtn svg{width:18px;height:18px;fill:currentColor;flex:none}
+.mbtn.rec svg{fill:var(--rec)}
+.mbtn.rec[aria-pressed="true"]{background:var(--rec);border-color:var(--rec);color:#fff}
+.mbtn.rec[aria-pressed="true"] svg{fill:#fff}
+.mbtn.mplay[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#2a1d00}
+.mbtn:disabled{opacity:.4;cursor:default}
+.mic[hidden]{display:none}
+.mclose{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:18px;line-height:1;padding:0;color:var(--muted)}
+.mclose:hover{color:var(--ink);border-color:var(--muted)}
+.madd{width:100%;height:44px;margin-top:8px;border-style:dashed;font-size:15px}
+.mbtn.clr{flex:none;width:46px;padding:0}
+
+/* pads */
+.padctl{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px}
+.padctl label{display:block}
+.padctl select{background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:7px 8px;font-size:14px;font-weight:600}
+.target{margin:0 0 10px;font-size:15px;font-weight:600}
+.target b{color:var(--tc,var(--accent))}
+.target .recnow{color:var(--rec);margin-left:8px;font-weight:700}
+.pads{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pad{position:relative;height:84px;border-radius:12px;border:1px solid var(--line);background:var(--inset);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pad .pn{font-family:var(--font-mono);font-weight:600;font-size:22px;line-height:1}
+.pad .pk{position:absolute;top:6px;left:8px;font-family:var(--font-mono);font-size:11px;color:var(--muted);text-transform:uppercase}
+.pad.root{border-color:var(--tc)}
+.pad.root .pn{color:var(--tc)}
+.pad.down{background:var(--tc);color:#08201f;border-color:var(--tc)}
+.pad.down .pn,.pad.down .pk{color:#08201f}
+.foot{margin:6px 2px 0;color:var(--muted);font-size:13px}
+.foot p{margin:0 0 4px}
+@media (min-width:560px){.pads{grid-template-columns:repeat(8,1fr)}.pad{height:96px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main class="unit" id="app">
+  <header class="top">
+    <div class="brand">
+      <h1>Loopiraturi</h1>
+      <p>Looper, rumpukone ja neljä silmukkaraitaa</p>
+    </div>
+    <div class="pos" aria-label="Sijainti silmukassa">
+      <span class="pos-bar" id="pos-bar">1 / 2</span>
+      <span class="leds" id="leds"><i></i><i></i><i></i><i></i></span>
+    </div>
+  </header>
+
+  <section class="panel transport" aria-label="Ohjaus">
+    <button id="play" class="play" type="button" aria-pressed="false">
+      <svg id="play-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>
+      <span id="play-txt">Soita</span>
+    </button>
+    <div class="bpm">
+      <span class="lab">Tempo</span>
+      <div class="bpm-row">
+        <button id="bpm-dn" type="button" aria-label="Hidasta tempoa">&minus;</button>
+        <output id="bpm-val" for="bpm">96</output>
+        <button id="bpm-up" type="button" aria-label="Nopeuta tempoa">+</button>
+        <span class="unit-lab">BPM</span>
+      </div>
+    </div>
+    <div style="grid-column:1/-1"><input type="range" id="bpm" min="60" max="180" step="1" value="96" aria-label="Tempo"></div>
+    <div class="opts">
+      <div><span class="lab">Silmukan pituus</span><div class="seg" id="seg-bars"></div></div>
+      <div><span class="lab">Tahdistus</span><div class="seg" id="seg-quant"></div></div>
+      <div><span class="lab">Klik</span><div class="seg" id="seg-click"></div></div>
+    </div>
+  </section>
+
+  <p class="status" id="status" role="status"></p>
+
+  <section class="panel" aria-label="Rumpukone">
+    <div class="head"><h2>Rumpukone</h2>
+      <div class="tools">
+        <button class="tbtn" id="d-rand" type="button">Arvo</button>
+        <button class="tbtn" id="d-clear" type="button">Tyhjennä</button>
+      </div>
+    </div>
+    <p class="legend">BD jalkarumpu &middot; SD virveli &middot; HH hi-hat &middot; CP taps</p>
+    <div class="drows" id="drows"></div>
+  </section>
+
+  <section class="panel" aria-label="Raidat">
+    <div class="head"><h2>Raidat</h2>
+      <div class="tools"><button class="tbtn" id="undo" type="button" disabled>Kumoa</button></div>
+    </div>
+    <div class="lanes" id="lanes"></div>
+  </section>
+
+  <section class="panel" aria-label="Mikkiraidat">
+    <div class="head"><h2>Mikkiraidat</h2></div>
+    <div class="mics" id="mics"></div>
+    <button class="tbtn madd" id="mic-add" type="button"></button>
+  </section>
+
+  <section class="panel" aria-label="Padit" id="pad-panel">
+    <div class="head"><h2>Padit</h2></div>
+    <p class="target" id="target"></p>
+    <div class="padctl">
+      <label><span class="lab">Sävellaji</span><select id="scale"></select></label>
+      <label><span class="lab">Perussävel</span><select id="root"></select></label>
+      <label><span class="lab">Oktaavi</span><select id="oct"></select></label>
+    </div>
+    <div class="pads" id="pads"></div>
+  </section>
+
+  <footer class="foot">
+    <p>Näppäimet: A S D F G H J K soittaa padeja, välilyönti käynnistää ja pysäyttää, R kytkee nauhoituksen.</p>
+    <p>Kaikki äänet syntetisoidaan laitteella. Mikkiraidat käyttävät laitteen mikrofonia, ja sovellus kysyy luvan ensimmäisellä nauhoituksella.</p>
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORE = 'loopiraturi.v1';
+  var DRUMS = [
+    { id: 'kick', short: 'BD', name: 'Jalkarumpu' },
+    { id: 'snare', short: 'SD', name: 'Virveli' },
+    { id: 'hat', short: 'HH', name: 'Hi-hat' },
+    { id: 'clap', short: 'CP', name: 'Taps' }
+  ];
+  var INSTS = {
+    bass: { label: 'Basso', oct: 2 },
+    pluck: { label: 'Pluck', oct: 4 },
+    pad: { label: 'Pad', oct: 3 }
+  };
+  var SCALES = {
+    mollipent: { label: 'Molli pentatoninen', iv: [0, 3, 5, 7, 10] },
+    duuripent: { label: 'Duuri pentatoninen', iv: [0, 2, 4, 7, 9] },
+    molli: { label: 'Luonnollinen molli', iv: [0, 2, 3, 5, 7, 8, 10] },
+    duuri: { label: 'Duuri', iv: [0, 2, 4, 5, 7, 9, 11] },
+    blues: { label: 'Blues', iv: [0, 3, 5, 6, 7, 10] }
+  };
+  var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  var PAD_KEYS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k'];
+  var LETTERS = ['A', 'B', 'C', 'D'];
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
+  function isNum(x) { return typeof x === 'number' && isFinite(x); }
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  /* ---------- state ---------- */
+  function row(steps) { var r = []; for (var i = 0; i < 16; i++) r.push(steps.indexOf(i) >= 0 ? 1 : 0); return r; }
+  function demoBass() {
+    var e = [
+      [0, 36, 3], [6, 36, 1.5], [10, 39, 2], [13, 41, 1.5],
+      [16, 36, 3], [22, 43, 1.5], [26, 41, 2], [29, 39, 2]
+    ];
+    return e.map(function (x) { return { pos: x[0], midi: x[1], dur: x[2] }; });
+  }
+  function defaults() {
+    return {
+      bpm: 96, bars: 2, quant: 1, click: false,
+      scale: 'mollipent', root: 0, oct: 2,
+      drums: [row([0, 6, 10]), row([4, 12]), row([0, 2, 4, 6, 8, 10, 12, 14]), row([12])],
+      tracks: [
+        { inst: 'bass', vol: 0.8, mute: false, events: demoBass() },
+        { inst: 'pluck', vol: 0.7, mute: false, events: [] },
+        { inst: 'pad', vol: 0.6, mute: false, events: [] },
+        { inst: 'sample', vol: 0.9, mute: false, events: [] }
+      ]
+    };
+  }
+  function validEv(e) { return e && isNum(e.pos) && isNum(e.midi) && isNum(e.dur) && e.pos >= 0 && e.pos < 64; }
+  function sanitize(s) {
+    var d = defaults();
+    if (!s || typeof s !== 'object') return d;
+    if (isNum(s.bpm)) d.bpm = clamp(Math.round(s.bpm), 60, 180);
+    if (s.bars === 1 || s.bars === 2 || s.bars === 4) d.bars = s.bars;
+    if (s.quant === 0 || s.quant === 1 || s.quant === 2) d.quant = s.quant;
+    d.click = !!s.click;
+    if (SCALES[s.scale]) d.scale = s.scale;
+    if (isNum(s.root)) d.root = clamp(Math.round(s.root), 0, 11);
+    if (isNum(s.oct)) d.oct = clamp(Math.round(s.oct), 1, 6);
+    if (Array.isArray(s.drums) && s.drums.length === 4 && s.drums.every(function (r) { return Array.isArray(r) && r.length === 16; })) {
+      d.drums = s.drums.map(function (r) { return r.map(function (x) { return x ? 1 : 0; }); });
+    }
+    if (Array.isArray(s.tracks) && s.tracks.length === 4) {
+      d.tracks = d.tracks.map(function (t, i) {
+        var o = s.tracks[i] || {};
+        return {
+          inst: (i < 3 && INSTS[o.inst]) ? o.inst : t.inst,
+          vol: isNum(o.vol) ? clamp(o.vol, 0, 1) : t.vol,
+          mute: !!o.mute,
+          events: (i < 3 && Array.isArray(o.events)) ? o.events.filter(validEv).slice(0, 512).map(function (e) { return { pos: e.pos, midi: e.midi, dur: e.dur }; }) : t.events
+        };
+      });
+    }
+    return d;
+  }
+  function loadLocal() {
+    try { var j = localStorage.getItem(STORE); return j ? JSON.parse(j) : null; } catch (e) { return null; }
+  }
+
+  var state, active = 0, armed = -1, dirty = true;
+  var sample = null; // { buf, peaks, name }
+  var hist = [];
+  var passSnap = false;
+  var skip = new Set();
+
+  function serialize() { return JSON.parse(JSON.stringify(state)); }
+  var saveT = 0;
+  function persist() {
+    dirty = true;
+    clearTimeout(saveT);
+    saveT = setTimeout(function () { try { localStorage.setItem(STORE, JSON.stringify(serialize())); } catch (e) { /* storage unavailable */ } }, 250);
+  }
+  var statusEl;
+  function say(msg) { if (statusEl) statusEl.textContent = msg; }
+
+  /* ---------- audio engine ---------- */
+  var ctx = null, master, killBus, drumOut, clickOut, noiseBuf;
+  var trackOut = [null, null, null, null];
+
+  function ensureAudio() {
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC({ latencyHint: 'interactive' });
+      master = ctx.createGain();
+      master.gain.value = 0.85;
+      var comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 4;
+      comp.attack.value = 0.004; comp.release.value = 0.2;
+      master.connect(comp); comp.connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      var ch = noiseBuf.getChannelData(0);
+      for (var i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      buildBus();
+    }
+    if (ctx.state !== 'running') { try { ctx.resume(); } catch (e) { /* ignore */ } }
+    return ctx;
+  }
+  function buildBus() {
+    killBus = ctx.createGain(); killBus.connect(master);
+    drumOut = ctx.createGain(); drumOut.gain.value = 0.9; drumOut.connect(killBus);
+    clickOut = ctx.createGain(); clickOut.gain.value = 0.5; clickOut.connect(killBus);
+    for (var i = 0; i < 4; i++) {
+      trackOut[i] = ctx.createGain();
+      trackOut[i].connect(killBus);
+      applyGain(i, true);
+    }
+  }
+  function applyGain(i, now) {
+    if (!trackOut[i]) return;
+    var t = state.tracks[i];
+    var v = t.mute ? 0 : t.vol;
+    if (now) trackOut[i].gain.value = v;
+    else trackOut[i].gain.setTargetAtTime(v, ctx.currentTime, 0.02);
+  }
+  function killSound() {
+    if (!ctx) return;
+    killBus.disconnect();
+    buildBus();
+  }
+
+  function startVoice(inst, hz, when, dest, level) {
+    var env = ctx.createGain(), gate = ctx.createGain(), amp = ctx.createGain(), filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    amp.gain.value = level;
+    env.gain.setValueAtTime(0.0001, when);
+    gate.gain.setValueAtTime(1, when);
+    var oscs = [];
+    function add(type, f, det, lv) {
+      var o = ctx.createOscillator();
+      o.type = type; o.frequency.setValueAtTime(f, when); o.detune.value = det;
+      var g = ctx.createGain(); g.gain.value = lv;
+      o.connect(g); g.connect(filt); o.start(when); oscs.push(o);
+    }
+    var rel = 0.1;
+    if (inst === 'bass') {
+      add('sawtooth', hz, 0, 0.6); add('sine', hz / 2, 0, 0.7);
+      filt.Q.value = 5;
+      filt.frequency.setValueAtTime(2200, when); filt.frequency.setTargetAtTime(260, when, 0.1);
+      env.gain.linearRampToValueAtTime(0.7, when + 0.008); env.gain.setTargetAtTime(0.5, when + 0.008, 0.25);
+      rel = 0.09;
+    } else if (inst === 'pluck') {
+      add('sawtooth', hz, -7, 0.5); add('square', hz, 7, 0.25);
+      filt.Q.value = 2;
+      filt.frequency.setValueAtTime(5200, when); filt.frequency.setTargetAtTime(700, when, 0.07);
+      env.gain.linearRampToValueAtTime(0.75, when + 0.004); env.gain.setTargetAtTime(0.0005, when + 0.004, 0.2);
+      rel = 0.12;
+    } else {
+      add('sawtooth', hz, -9, 0.4); add('sawtooth', hz, 9, 0.4); add('triangle', hz / 2, 0, 0.35);
+      filt.Q.value = 0.8;
+      filt.frequency.setValueAtTime(450, when); filt.frequency.linearRampToValueAtTime(1500, when + 0.7);
+      env.gain.linearRampToValueAtTime(0.55, when + 0.22);
+      rel = 0.55;
+    }
+    filt.connect(env); env.connect(gate); gate.connect(amp); amp.connect(dest);
+    var stopped = false;
+    return {
+      stop: function (t) {
+        if (stopped) return;
+        stopped = true;
+        t = Math.max(t, when, ctx.currentTime);
+        gate.gain.cancelScheduledValues(t);
+        gate.gain.setValueAtTime(1, t);
+        gate.gain.linearRampToValueAtTime(0, t + rel);
+        oscs.forEach(function (o) { try { o.stop(t + rel + 0.05); } catch (e) { /* already stopped */ } });
+      }
+    };
+  }
+
+  function noiseSrc(t, dur) {
+    var s = ctx.createBufferSource();
+    s.buffer = noiseBuf; s.loop = true;
+    s.start(t, Math.random() * 0.8); s.stop(t + dur);
+    return s;
+  }
+  function drumHit(id, t, acc) {
+    var g, n, f, o;
+    if (id === 'kick') {
+      o = ctx.createOscillator(); g = ctx.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(165, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.13);
+      g.gain.setValueAtTime(acc, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      o.connect(g); g.connect(drumOut); o.start(t); o.stop(t + 0.45);
+    } else if (id === 'snare') {
+      n = noiseSrc(t, 0.25); f = ctx.createBiquadFilter(); g = ctx.createGain();
+      f.type = 'highpass'; f.frequency.value = 1400;
+      g.gain.setValueAtTime(0.7 * acc, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      n.connect(f); f.connect(g); g.connect(drumOut);
+      o = ctx.createOscillator(); var og = ctx.createGain(); o.type = 'triangle';
+      o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(130, t + 0.1);
+      og.gain.setValueAtTime(0.5 * acc, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      o.connect(og); og.connect(drumOut); o.start(t); o.stop(t + 0.15);
+    } else if (id === 'hat') {
+      n = noiseSrc(t, 0.08); f = ctx.createBiquadFilter(); g = ctx.createGain();
+      f.type = 'highpass'; f.frequency.value = 7500;
+      g.gain.setValueAtTime(0.32 * acc, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      n.connect(f); f.connect(g); g.connect(drumOut);
+    } else {
+      n = noiseSrc(t, 0.3); f = ctx.createBiquadFilter(); g = ctx.createGain();
+      f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.9;
+      var a = 0.7 * acc;
+      g.gain.setValueAtTime(a, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.01);
+      g.gain.setValueAtTime(a, t + 0.012); g.gain.exponentialRampToValueAtTime(0.05, t + 0.022);
+      g.gain.setValueAtTime(a, t + 0.024); g.gain.exponentialRampToValueAtTime(0.05, t + 0.034);
+      g.gain.setValueAtTime(a, t + 0.036); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      n.connect(f); f.connect(g); g.connect(drumOut);
+    }
+  }
+  function blip(t, hz) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+    o.connect(g); g.connect(clickOut); o.start(t); o.stop(t + 0.04);
+  }
+
+  /* ---------- transport ---------- */
+  var playing = false, timer = null, nextTime = 0, curStep = 0, loopNo = 0, stepLog = [];
+  function total() { return state.bars * 16; }
+  function stepDur() { return 60 / state.bpm / 4; }
+
+  function scheduleStep(step, t) {
+    var sd = stepDur();
+    if (state.click && step % 4 === 0) blip(t, step % 16 === 0 ? 2000 : 1400);
+    var s16 = step % 16;
+    DRUMS.forEach(function (d, ri) {
+      if (state.drums[ri][s16]) drumHit(d.id, t, s16 % 4 === 0 ? 1 : 0.85);
+    });
+    for (var i = 0; i < 3; i++) {
+      var tr = state.tracks[i];
+      if (tr.mute) continue;
+      for (var k = 0; k < tr.events.length; k++) {
+        var e = tr.events[k];
+        if (Math.floor(e.pos) !== step || skip.has(e)) continue;
+        var when = t + (e.pos - step) * sd;
+        var v = startVoice(tr.inst, mtof(e.midi), when, trackOut[i], 0.85);
+        v.stop(when + e.dur * sd);
+      }
+    }
+    if (step === 0 && sample && !state.tracks[3].mute) {
+      var src = ctx.createBufferSource();
+      src.buffer = sample.buf;
+      src.connect(trackOut[3]);
+      src.start(t);
+      src.stop(t + total() * sd);
+    }
+  }
+  function scheduler() {
+    while (nextTime < ctx.currentTime + 0.12) {
+      if (curStep >= total()) { curStep = 0; loopNo++; skip.clear(); }
+      scheduleStep(curStep, nextTime);
+      stepLog.push({ step: curStep, time: nextTime });
+      if (stepLog.length > 96) stepLog.shift();
+      nextTime += stepDur();
+      curStep++;
+    }
+  }
+  function startTransport() {
+    ensureAudio();
+    if (playing) return;
+    playing = true; curStep = 0; loopNo = 0; stepLog = []; skip.clear();
+    nextTime = ctx.currentTime + 0.06;
+    timer = setInterval(scheduler, 25);
+    scheduler();
+    syncPlay();
+  }
+  function stopTransport() {
+    if (!playing) return;
+    playing = false;
+    clearInterval(timer); timer = null; stepLog = [];
+    killSound();
+    passSnap = false;
+    syncPlay();
+    dirty = true;
+  }
+  function playPos() {
+    if (!playing || !stepLog.length) return 0;
+    var now = ctx.currentTime, e = null;
+    for (var i = 0; i < stepLog.length; i++) { if (stepLog[i].time <= now) e = stepLog[i]; else break; }
+    if (!e) return 0;
+    return Math.min(e.step + Math.max(0, (now - e.time) / stepDur()), total() - 0.0001);
+  }
+
+  /* ---------- history ---------- */
+  function snap() {
+    hist.push(JSON.stringify(state.tracks.map(function (t) { return t.events; })));
+    if (hist.length > 30) hist.shift();
+    syncUndo();
+  }
+  function undo() {
+    if (!hist.length) return;
+    var evs = JSON.parse(hist.pop());
+    state.tracks.forEach(function (t, i) { t.events = evs[i] || []; });
+    skip.clear();
+    passSnap = false;
+    syncUndo(); persist();
+    say('Viimeisin muutos kumottu.');
+  }
+
+  /* ---------- playing and recording ---------- */
+  var held = {};
+  function padMidi(i) {
+    var iv = SCALES[state.scale].iv, n = iv.length;
+    return (state.oct + 1) * 12 + state.root + iv[i % n] + 12 * Math.floor(i / n);
+  }
+  function padDown(i, key) {
+    if (held[key]) return;
+    ensureAudio();
+    var tr = state.tracks[active];
+    var midi = padMidi(i);
+    var v = startVoice(tr.inst, mtof(midi), ctx.currentTime, master, 0.85 * Math.max(tr.vol, 0.15));
+    var h = { v: v, t0: ctx.currentTime, ev: null, pad: i };
+    held[key] = h;
+    var btn = padBtns[i]; if (btn) btn.classList.add('down');
+    if (armed === active && armed < 3) {
+      if (!playing) startTransport();
+      if (!passSnap) { snap(); passSnap = true; }
+      var pos = playPos();
+      var q = state.quant;
+      if (q > 0) pos = Math.round(pos / q) * q;
+      if (pos >= total()) pos = 0;
+      var ev = { pos: pos, midi: midi, dur: 0.5 };
+      tr.events.push(ev);
+      skip.add(ev);
+      h.ev = ev;
+      persist();
+    }
+  }
+  function padUp(key) {
+    var h = held[key];
+    if (!h) return;
+    delete held[key];
+    h.v.stop(ctx.currentTime);
+    var btn = padBtns[h.pad];
+    var still = Object.keys(held).some(function (k) { return held[k].pad === h.pad; });
+    if (btn && !still) btn.classList.remove('down');
+    if (h.ev) {
+      h.ev.dur = clamp((ctx.currentTime - h.t0) / stepDur(), 0.5, total());
+      persist();
+    }
+  }
+  function releaseAll() { Object.keys(held).forEach(padUp); }
+
+  /* ---------- samples ---------- */
+  function computePeaks(buf, n) {
+    var d = buf.getChannelData(0), out = new Float32Array(n), size = Math.max(1, Math.floor(d.length / n));
+    for (var i = 0; i < n; i++) {
+      var m = 0, s = i * size, e = Math.min(d.length, s + size);
+      for (var j = s; j < e; j++) { var a = Math.abs(d[j]); if (a > m) m = a; }
+      out[i] = m;
+    }
+    return out;
+  }
+  function loadSample(file) {
+    if (!file) return;
+    if (!/^audio\//.test(file.type) && !/\.(wav|mp3|m4a|aac|ogg|oga|flac|webm)$/i.test(file.name)) {
+      say('Valitse äänitiedosto, esimerkiksi wav tai mp3.');
+      return;
+    }
+    ensureAudio();
+    file.arrayBuffer().then(function (arr) {
+      return new Promise(function (res, rej) { ctx.decodeAudioData(arr, res, rej); });
+    }).then(function (buf) {
+      snap();
+      sample = { buf: buf, peaks: computePeaks(buf, 600), name: file.name };
+      syncLane(3);
+      persist();
+      say('Raita D: ' + file.name + ', ' + buf.duration.toFixed(1) + ' s. Se alkaa silmukan alusta.');
+    }).catch(function () {
+      say('Tiedostoa ei voitu lukea. Kokeile wav- tai mp3-tiedostoa.');
+    });
+  }
+
+  /* ---------- mic loops ---------- */
+  var MIC_MAX = 60;
+  var MIC_LIMIT = 8;
+  function newMic() { return { buf: null, peaks: null, src: null, gain: null, rec: null, playing: false, startedAt: 0, offset: 0, vol: 0.9 }; }
+  var mics = [newMic(), newMic(), newMic()];
+  function visibleMics() { return mics.filter(function (m) { return !m.hidden; }).length; }
+  var micEls = [], micCv = [];
+
+  function fmtT(sec) { var m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ':' + (s < 10 ? '0' : '') + s; }
+
+  function micStart(i) {
+    ensureAudio();
+    mics.forEach(function (m, j) { if (m.rec && j !== i) micStop(j); });
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      say('Mikrofoni ei ole käytettävissä tällä laitteella.');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+      var m = mics[i];
+      micPause(i); m.offset = 0;
+      var src = ctx.createMediaStreamSource(stream);
+      var sp = ctx.createScriptProcessor(4096, 1, 1);
+      var silent = ctx.createGain(); silent.gain.value = 0;
+      var r = { stream: stream, src: src, sp: sp, silent: silent, chunks: [], peaks: [], t0: ctx.currentTime, n: 0 };
+      sp.onaudioprocess = function (e) {
+        var d = new Float32Array(e.inputBuffer.getChannelData(0)), pk = 0;
+        for (var k = 0; k < d.length; k++) { var a = Math.abs(d[k]); if (a > pk) pk = a; }
+        r.chunks.push(d); r.peaks.push(pk); r.n += d.length;
+        if (r.n >= ctx.sampleRate * MIC_MAX) micStop(i);
+      };
+      src.connect(sp); sp.connect(silent); silent.connect(ctx.destination);
+      m.rec = r;
+      say('Nauhoitus raidalle M' + (i + 1) + '. Paina Lopeta, kun olet valmis.');
+      syncMic(i);
+    }).catch(function () {
+      say('Mikrofoni ei ole käytettävissä. Salli mikrofoni laitteen asetuksista: Asetukset, Sovellukset, Loopiraturi, Luvat.');
+    });
+  }
+  function micStop(i) {
+    var m = mics[i], r = m.rec;
+    if (!r) return;
+    m.rec = null;
+    r.sp.onaudioprocess = null;
+    try { r.src.disconnect(); r.sp.disconnect(); r.silent.disconnect(); } catch (e) { /* already disconnected */ }
+    r.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (r.n < ctx.sampleRate * 0.25) { say('Nauhoitus jäi liian lyhyeksi.'); syncMic(i); return; }
+    var buf = ctx.createBuffer(1, r.n, ctx.sampleRate), ch = buf.getChannelData(0), at = 0;
+    r.chunks.forEach(function (c) { ch.set(c, at); at += c.length; });
+    var fade = Math.min(256, Math.floor(r.n / 4));
+    for (var k = 0; k < fade; k++) { var g = k / fade; ch[k] *= g; ch[r.n - 1 - k] *= g; }
+    m.buf = buf; m.peaks = computePeaks(buf, 600); m.offset = 0;
+    micPlay(i);
+    say('Raita M' + (i + 1) + ' silmukoi nyt, ' + buf.duration.toFixed(1) + ' s.');
+    syncMic(i);
+  }
+  function micPlay(i) {
+    var m = mics[i];
+    if (!m.buf || m.playing || m.rec) return;
+    ensureAudio();
+    if (!m.gain) { m.gain = ctx.createGain(); m.gain.connect(master); }
+    m.gain.gain.value = m.vol;
+    var s = ctx.createBufferSource();
+    s.buffer = m.buf; s.loop = true;
+    s.connect(m.gain);
+    s.start(0, m.offset % m.buf.duration);
+    m.src = s; m.startedAt = ctx.currentTime; m.playing = true;
+    syncMic(i);
+  }
+  function micPause(i) {
+    var m = mics[i];
+    if (!m.playing) return;
+    m.offset = (m.offset + ctx.currentTime - m.startedAt) % m.buf.duration;
+    try { m.src.stop(); m.src.disconnect(); } catch (e) { /* ignore */ }
+    m.src = null; m.playing = false;
+    syncMic(i);
+  }
+  function micClear(i) {
+    micStop(i); micPause(i);
+    var m = mics[i]; m.buf = null; m.peaks = null; m.offset = 0;
+    syncMic(i);
+    say('Nauhoitus poistettu raidalta M' + (i + 1) + '.');
+  }
+  function micClose(i) {
+    micClear(i);
+    mics[i].hidden = true;
+    micEls[i].hidden = true;
+    syncAdd();
+    say('Raita M' + (i + 1) + ' suljettu.');
+  }
+  function micFrac(i) {
+    var m = mics[i]; if (!m.buf) return 0;
+    var d = m.buf.duration;
+    return m.playing ? ((m.offset + ctx.currentTime - m.startedAt) % d) / d : (m.offset % d) / d;
+  }
+
+  function buildMics() {
+    $('#mics').innerHTML = '';
+    mics.forEach(function (m, i) { buildMic(i); });
+    syncAdd();
+  }
+  function syncAdd() {
+    var b = $('#mic-add');
+    var n = visibleMics();
+    b.disabled = n >= MIC_LIMIT;
+    b.textContent = n >= MIC_LIMIT ? 'Raitoja enintään ' + MIC_LIMIT : '+ Lisää mikkiraita (' + n + '/' + MIC_LIMIT + ')';
+  }
+  function addMic() {
+    if (visibleMics() >= MIC_LIMIT) return;
+    var i = -1;
+    mics.forEach(function (m, k) { if (i < 0 && m.hidden) i = k; });
+    if (i >= 0) { mics[i].hidden = false; micEls[i].hidden = false; syncMic(i); }
+    else { mics.push(newMic()); i = mics.length - 1; buildMic(i); }
+    syncAdd();
+    micEls[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    say('Lisätty raita M' + (i + 1) + '.');
+  }
+  function buildMic(i) {
+    var host = $('#mics');
+    var icoRec = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>';
+    {
+      (function (i) {
+        var el = document.createElement('article');
+        el.className = 'mic';
+        el.innerHTML =
+          '<div class="mic-head"><span class="badge">M' + (i + 1) + '</span><span class="time">Ei nauhoitusta</span>' +
+          '<label class="vol"><span class="sr">Taso, mikkiraita ' + (i + 1) + '</span><input class="v" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Taso, mikkiraita ' + (i + 1) + '"></label>' +
+          '<button class="mclose" type="button" aria-label="Sulje mikkiraita ' + (i + 1) + '" title="Sulje raita">&times;</button></div>' +
+          '<canvas class="strip" aria-hidden="true"></canvas>' +
+          '<div class="mic-btns">' +
+          '<button class="mbtn rec" type="button" aria-pressed="false">' + icoRec + '<span>Nauhoita</span></button>' +
+          '<button class="mbtn mplay" type="button" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg><span>Soita</span></button>' +
+          '<button class="mbtn clr" type="button" aria-label="Poista nauhoitus, mikkiraita ' + (i + 1) + '" title="Poista nauhoitus" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z"/></svg></button></div>';
+        host.appendChild(el);
+        micEls[i] = el; micCv[i] = $('canvas', el);
+        ro.observe(micCv[i]);
+        $('.v', el).addEventListener('input', function (e) {
+          mics[i].vol = +e.target.value;
+          if (mics[i].gain) mics[i].gain.gain.value = mics[i].vol;
+        });
+        $('.rec', el).addEventListener('click', function () { if (mics[i].rec) micStop(i); else micStart(i); });
+        $('.mplay', el).addEventListener('click', function () { if (mics[i].playing) micPause(i); else micPlay(i); });
+        $('.clr', el).addEventListener('click', function () { micClear(i); });
+        $('.mclose', el).addEventListener('click', function () { micClose(i); });
+        syncMic(i);
+      })(i);
+    }
+  }
+  function syncMic(i) {
+    var el = micEls[i], m = mics[i], recording = !!m.rec;
+    if (!el) return;
+    el.classList.toggle('recording', recording);
+    var rb = $('.rec', el), pb = $('.mplay', el), cb = $('.clr', el);
+    rb.setAttribute('aria-pressed', String(recording));
+    $('span', rb).textContent = recording ? 'Lopeta' : 'Nauhoita';
+    rb.setAttribute('aria-label', (recording ? 'Lopeta nauhoitus, mikkiraita ' : 'Aloita nauhoitus, mikkiraita ') + (i + 1));
+    rb.firstChild.outerHTML = recording ?
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>' :
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>';
+    pb.disabled = !m.buf || recording;
+    pb.setAttribute('aria-pressed', String(m.playing));
+    $('span', pb).textContent = m.playing ? 'Tauko' : 'Soita';
+    pb.setAttribute('aria-label', (m.playing ? 'Pysäytä mikkiraita ' : 'Soita mikkiraita ') + (i + 1));
+    pb.firstChild.outerHTML = m.playing ?
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>' :
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>';
+    cb.disabled = !m.buf && !recording;
+    dirty = true;
+  }
+  function drawMic(i) {
+    var cv = micCv[i]; if (!cv || !cv._w) return;
+    var m = mics[i], g = cv.getContext('2d'), w = cv._w, h = cv._h, mid = h / 2;
+    g.setTransform(cv._dpr, 0, 0, cv._dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    var el = micEls[i], tm = $('.time', el);
+    if (m.rec) {
+      var pk = m.rec.peaks, nb = Math.floor(w / 3);
+      g.fillStyle = C.rec;
+      for (var k = 0; k < nb; k++) {
+        var idx = pk.length - nb + k; if (idx < 0) continue;
+        var bh = Math.max(2, Math.min(1, pk[idx] * 1.4) * (h - 8));
+        g.fillRect(k * 3, mid - bh / 2, 2, bh);
+      }
+      tm.textContent = fmtT(ctx.currentTime - m.rec.t0) + ' / ' + fmtT(MIC_MAX);
+    } else if (m.buf) {
+      g.fillStyle = C.t4;
+      var pks = m.peaks;
+      for (var px = 0; px < w; px += 2) {
+        var a = pks[Math.min(pks.length - 1, Math.floor(px / w * pks.length))];
+        var b2 = Math.max(1.5, a * (h - 8));
+        g.fillRect(px, mid - b2 / 2, 1.5, b2);
+      }
+      g.fillStyle = C.accent;
+      g.fillRect(Math.round(micFrac(i) * w) - 1, 0, 2, h);
+      tm.textContent = fmtT(m.buf.duration) + ' · ' + (m.playing ? 'silmukoi' : 'tauolla');
+    } else {
+      g.fillStyle = C.grid; g.fillRect(0, mid, w, 1);
+      tm.textContent = 'Ei nauhoitusta';
+    }
+  }
+
+  /* ---------- UI: build ---------- */
+  var padBtns = [], laneEls = [], strips = [], cellCols = [], syncers = [];
+  var C = {};
+
+  function buildSeg(el, opts, get, set, label) {
+    el.setAttribute('role', 'radiogroup');
+    el.setAttribute('aria-label', label);
+    el.innerHTML = '';
+    opts.forEach(function (o) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('role', 'radio'); b.textContent = o.t;
+      b.addEventListener('click', function () { set(o.v); sync(); });
+      el.appendChild(b);
+    });
+    function sync() {
+      Array.prototype.forEach.call(el.children, function (b, i) { b.setAttribute('aria-checked', String(opts[i].v === get())); });
+    }
+    sync();
+    syncers.push(sync);
+  }
+
+  function buildDrums() {
+    var host = $('#drows');
+    host.innerHTML = '';
+    for (var c = 0; c < 16; c++) cellCols[c] = [];
+    DRUMS.forEach(function (d, r) {
+      var rowEl = document.createElement('div'); rowEl.className = 'drow';
+      var lab = document.createElement('span'); lab.className = 'dlabel'; lab.textContent = d.short; lab.title = d.name;
+      var cells = document.createElement('div'); cells.className = 'cells';
+      for (var g = 0; g < 4; g++) {
+        var grp = document.createElement('div'); grp.className = 'grp';
+        for (var k = 0; k < 4; k++) {
+          var s = g * 4 + k;
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'cell';
+          b.dataset.r = r; b.dataset.s = s;
+          b.setAttribute('aria-label', d.name + ', askel ' + (s + 1));
+          b.setAttribute('aria-pressed', String(!!state.drums[r][s]));
+          grp.appendChild(b);
+          cellCols[s].push(b);
+        }
+        cells.appendChild(grp);
+      }
+      rowEl.appendChild(lab); rowEl.appendChild(cells); host.appendChild(rowEl);
+    });
+    host.addEventListener('click', function (e) {
+      var b = e.target.closest('.cell'); if (!b) return;
+      var r = +b.dataset.r, s = +b.dataset.s;
+      state.drums[r][s] = state.drums[r][s] ? 0 : 1;
+      b.setAttribute('aria-pressed', String(!!state.drums[r][s]));
+      if (state.drums[r][s]) { ensureAudio(); drumHit(DRUMS[r].id, ctx.currentTime + 0.005, 1); }
+      persist();
+    });
+  }
+  function syncDrums() {
+    DRUMS.forEach(function (d, r) { for (var s = 0; s < 16; s++) cellCols[s][r].setAttribute('aria-pressed', String(!!state.drums[r][s])); });
+  }
+  function randomDrums() {
+    function p(x) { return Math.random() < x ? 1 : 0; }
+    var k = [], sn = [], h = [], cp = [];
+    for (var s = 0; s < 16; s++) {
+      k.push(s === 0 ? 1 : p(s % 8 === 0 ? 0.7 : (s % 4 === 0 ? 0.25 : 0.14)));
+      sn.push((s === 4 || s === 12) ? 1 : p(s % 2 ? 0.07 : 0.04));
+      h.push(p(s % 2 === 0 ? 0.9 : 0.35));
+      cp.push(s === 12 ? p(0.6) : p(0.03));
+    }
+    state.drums = [k, sn, h, cp];
+    syncDrums(); persist();
+    say('Uusi rumpukuvio.');
+  }
+
+  function buildLanes() {
+    var host = $('#lanes');
+    host.innerHTML = '';
+    for (var i = 0; i < 4; i++) {
+      (function (i) {
+        var el = document.createElement('article');
+        el.className = 'lane'; el.style.setProperty('--tc', 'var(--t' + (i + 1) + ')');
+        var L = LETTERS[i];
+        var head = '<div class="lane-head"><span class="badge">' + L + '</span>';
+        if (i < 3) {
+          head += '<select class="inst" aria-label="Soitin, raita ' + L + '">' +
+            Object.keys(INSTS).map(function (k) { return '<option value="' + k + '">' + INSTS[k].label + '</option>'; }).join('') + '</select>';
+        } else {
+          head += '<label class="file" id="drop"><input type="file" accept="audio/*" aria-label="Lataa ääni raidalle D"><span class="fname">Lataa ääni</span></label>';
+        }
+        head += '<label class="vol"><span class="sr">Taso, raita ' + L + '</span><input class="v" type="range" min="0" max="1" step="0.01" aria-label="Taso, raita ' + L + '"></label>';
+        if (i < 3) head += '<button class="rec" type="button" aria-pressed="false" aria-label="Nauhoita raitaan ' + L + '"><i></i></button>';
+        head += '<button class="mute" type="button" aria-pressed="false" aria-label="Mykistä raita ' + L + '">M</button>';
+        head += '<button class="clr" type="button" aria-label="Tyhjennä raita ' + L + '">&times;</button></div>';
+        head += '<canvas class="strip" aria-hidden="true"></canvas>';
+        el.innerHTML = head;
+        host.appendChild(el);
+        laneEls[i] = el;
+        strips[i] = $('canvas', el);
+        ro.observe(strips[i]);
+
+        var sel = $('.inst', el);
+        if (sel) sel.addEventListener('change', function () {
+          state.tracks[i].inst = sel.value;
+          if (active === i) { state.oct = INSTS[sel.value].oct; syncPadUI(); }
+          persist(); syncTarget();
+        });
+        $('.v', el).addEventListener('input', function (e) {
+          state.tracks[i].vol = +e.target.value; applyGain(i); persist();
+        });
+        var rb = $('.rec', el);
+        if (rb) rb.addEventListener('click', function () { toggleArm(i); });
+        $('.mute', el).addEventListener('click', function () {
+          state.tracks[i].mute = !state.tracks[i].mute; applyGain(i); syncLane(i); persist();
+        });
+        $('.clr', el).addEventListener('click', function () {
+          snap();
+          state.tracks[i].events = [];
+          if (i === 3) sample = null;
+          syncLane(i); persist();
+          say('Raita ' + L + ' tyhjennetty. Kumoa palauttaa sen.');
+        });
+        el.addEventListener('click', function (e) {
+          if (i < 3 && !e.target.closest('button,select,input,label')) setActive(i);
+        });
+        if (i === 3) {
+          var fi = $('input[type=file]', el), drop = $('#drop', el);
+          fi.addEventListener('change', function () { loadSample(fi.files && fi.files[0]); fi.value = ''; });
+          ['dragenter', 'dragover'].forEach(function (n) { el.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('drag'); }); });
+          ['dragleave', 'drop'].forEach(function (n) { el.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('drag'); }); });
+          el.addEventListener('drop', function (e) { loadSample(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
+        }
+      })(i);
+    }
+  }
+  function syncLane(i) {
+    var el = laneEls[i], tr = state.tracks[i];
+    el.classList.toggle('armed', armed === i);
+    el.classList.toggle('active', active === i && i < 3);
+    el.classList.toggle('muted', tr.mute);
+    var sel = $('.inst', el); if (sel) sel.value = tr.inst;
+    $('.v', el).value = tr.vol;
+    var rb = $('.rec', el); if (rb) rb.setAttribute('aria-pressed', String(armed === i));
+    $('.mute', el).setAttribute('aria-pressed', String(tr.mute));
+    if (i === 3) { $('.fname', el).textContent = sample ? sample.name : 'Lataa ääni'; }
+    dirty = true;
+  }
+  function syncAllLanes() { for (var i = 0; i < 4; i++) syncLane(i); syncTarget(); }
+  function syncUndo() { $('#undo').disabled = !hist.length; }
+  function syncPlay() {
+    var b = $('#play');
+    b.setAttribute('aria-pressed', String(playing));
+    $('#play-txt').textContent = playing ? 'Pysäytä' : 'Soita';
+    $('#play-ico').innerHTML = playing ? '<path d="M6 6h12v12H6z"/>' : '<path d="M6 4l14 8-14 8z"/>';
+  }
+  function syncBpm() { $('#bpm').value = state.bpm; $('#bpm-val').textContent = state.bpm; }
+
+  function setActive(i) {
+    if (i > 2 || i === active) return;
+    active = i;
+    state.oct = INSTS[state.tracks[i].inst].oct;
+    syncPadUI(); syncAllLanes();
+  }
+  function toggleArm(i) {
+    armed = (armed === i) ? -1 : i;
+    passSnap = false;
+    if (armed >= 0) {
+      setActive(armed);
+      say(playing ? 'Nauhoitus päällä, raita ' + LETTERS[armed] + '. Soita padeilla.' :
+        'Raita ' + LETTERS[armed] + ' valmiina. Ensimmäinen pad käynnistää silmukan.');
+    } else { say('Nauhoitus pois.'); }
+    syncAllLanes();
+  }
+
+  function buildPads() {
+    var host = $('#pads');
+    host.innerHTML = '';
+    for (var i = 0; i < 8; i++) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'pad'; b.dataset.i = i;
+      b.innerHTML = '<span class="pk">' + PAD_KEYS[i] + '</span><span class="pn"></span>';
+      host.appendChild(b); padBtns[i] = b;
+    }
+    host.addEventListener('pointerdown', function (e) {
+      var b = e.target.closest('.pad'); if (!b) return;
+      e.preventDefault();
+      try { b.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+      padDown(+b.dataset.i, 'p' + e.pointerId);
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) {
+      host.addEventListener(n, function (e) { padUp('p' + e.pointerId); });
+    });
+    host.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  function syncPadUI() {
+    var iv = SCALES[state.scale].iv;
+    padBtns.forEach(function (b, i) {
+      var m = padMidi(i);
+      $('.pn', b).textContent = NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+      b.classList.toggle('root', i % iv.length === 0);
+      b.setAttribute('aria-label', 'Pad ' + (i + 1) + ', ' + NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1));
+    });
+    $('#scale').value = state.scale; $('#root').value = state.root; $('#oct').value = state.oct;
+    syncTarget();
+  }
+  function syncTarget() {
+    var t = $('#target'), tr = state.tracks[active];
+    t.style.setProperty('--tc', 'var(--t' + (active + 1) + ')');
+    $('#pad-panel').style.setProperty('--tc', 'var(--t' + (active + 1) + ')');
+    t.innerHTML = 'Soitat raitaa <b>' + LETTERS[active] + '</b> &middot; ' + INSTS[tr.inst].label +
+      (armed === active ? '<span class="recnow">&#9679; nauhoittaa</span>' : '');
+  }
+
+  /* ---------- drawing ---------- */
+  var ro = new ResizeObserver(function (entries) {
+    entries.forEach(function (en) {
+      var cv = en.target, r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv._w = r.width; cv._h = r.height; cv._dpr = dpr;
+      cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+      dirty = true;
+    });
+  });
+
+  function drawStrip(i, pos) {
+    var cv = strips[i]; if (!cv || !cv._w) return;
+    var g = cv.getContext('2d'), w = cv._w, h = cv._h, T = total(), tr = state.tracks[i];
+    g.setTransform(cv._dpr, 0, 0, cv._dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    for (var s = 0; s < T; s += 4) {
+      var x = Math.round(s / T * w);
+      g.fillStyle = (s % 16 === 0) ? C.bar : C.grid;
+      g.fillRect(x, 0, (s % 16 === 0) ? 2 : 1, h);
+    }
+    var col = C['t' + (i + 1)];
+    g.fillStyle = col;
+    if (i < 3) {
+      var evs = tr.events.filter(function (e) { return e.pos < T; });
+      if (evs.length) {
+        var lo = Infinity, hi = -Infinity;
+        evs.forEach(function (e) { lo = Math.min(lo, e.midi); hi = Math.max(hi, e.midi); });
+        if (hi - lo < 8) { var mid = (hi + lo) / 2; lo = mid - 4; hi = mid + 4; }
+        var evh = 7, pad = 6;
+        evs.forEach(function (e) {
+          var y = pad + (hi - e.midi) / (hi - lo) * (h - 2 * pad - evh);
+          var ex = e.pos / T * w, ew = Math.max(4, e.dur / T * w - 1);
+          if (ex + ew > w) ew = w - ex;
+          g.fillRect(ex, y, ew, evh);
+        });
+      }
+    } else if (sample) {
+      var lenSec = T * stepDur(), dur = sample.buf.duration, pk = sample.peaks, mid2 = h / 2;
+      for (var px = 0; px < w; px += 2) {
+        var ts = px / w * lenSec; if (ts >= dur) break;
+        var a = pk[Math.min(pk.length - 1, Math.floor(ts / dur * pk.length))];
+        var bh = Math.max(1, a * (h - 8));
+        g.fillRect(px, mid2 - bh / 2, 1.5, bh);
+      }
+    }
+    if (playing) { g.fillStyle = C.accent; g.fillRect(Math.round(pos / T * w) - 1, 0, 2, h); }
+  }
+
+  var lastCol = -1, lastPos = '', lastLed = '';
+  function frame() {
+    var now = ctx ? ctx.currentTime : 0;
+    if (playing) { while (stepLog.length > 1 && stepLog[1].time <= now) stepLog.shift(); }
+    var pos = playPos();
+    var col = playing ? Math.floor(pos) % 16 : -1;
+    if (col !== lastCol) {
+      if (lastCol >= 0) cellCols[lastCol].forEach(function (b) { b.classList.remove('now'); });
+      if (col >= 0) cellCols[col].forEach(function (b) { b.classList.add('now'); });
+      lastCol = col;
+    }
+    var bar = Math.floor(pos / 16) + 1, beat = Math.floor((pos % 16) / 4);
+    var txt = bar + ' / ' + state.bars;
+    if (txt !== lastPos) { $('#pos-bar').textContent = txt; lastPos = txt; }
+    var led = playing ? beat : -1, ledKey = led + ':' + (bar === 1);
+    if (ledKey !== lastLed) {
+      var leds = $('#leds').children;
+      for (var i = 0; i < 4; i++) {
+        leds[i].className = (i === led) ? 'on' + (led === 0 && bar === 1 ? ' first' : '') : '';
+      }
+      lastLed = ledKey;
+    }
+    var micLive = mics.some(function (m) { return m.playing || m.rec; });
+    if (playing || micLive || dirty) {
+      for (var k = 0; k < 4; k++) drawStrip(k, pos);
+      for (var q = 0; q < mics.length; q++) drawMic(q);
+      dirty = false;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- boot ---------- */
+  function boot(d) {
+    state = sanitize((d && d.tracks) ? d : loadLocal());
+    statusEl = $('#status');
+    var cs = getComputedStyle(document.documentElement);
+    C.accent = cs.getPropertyValue('--accent').trim();
+    C.t1 = cs.getPropertyValue('--t1').trim(); C.t2 = cs.getPropertyValue('--t2').trim();
+    C.t3 = cs.getPropertyValue('--t3').trim(); C.t4 = cs.getPropertyValue('--t4').trim();
+    C.rec = cs.getPropertyValue('--rec').trim();
+    C.grid = 'rgba(143,179,172,.16)'; C.bar = 'rgba(143,179,172,.38)';
+
+    buildDrums(); buildLanes(); buildMics(); buildPads();
+
+    var sc = $('#scale'), rt = $('#root'), oc = $('#oct');
+    Object.keys(SCALES).forEach(function (k) { sc.add(new Option(SCALES[k].label, k)); });
+    NOTE_NAMES.forEach(function (n, i) { rt.add(new Option(n, i)); });
+    for (var o = 1; o <= 6; o++) oc.add(new Option(String(o), o));
+    sc.addEventListener('change', function () { state.scale = sc.value; syncPadUI(); persist(); });
+    rt.addEventListener('change', function () { state.root = +rt.value; syncPadUI(); persist(); });
+    oc.addEventListener('change', function () { state.oct = +oc.value; syncPadUI(); persist(); });
+
+    buildSeg($('#seg-bars'), [{ t: '1', v: 1 }, { t: '2', v: 2 }, { t: '4', v: 4 }],
+      function () { return state.bars; }, function (v) { state.bars = v; persist(); }, 'Silmukan pituus tahteina');
+    buildSeg($('#seg-quant'), [{ t: 'Vapaa', v: 0 }, { t: '1/8', v: 2 }, { t: '1/16', v: 1 }],
+      function () { return state.quant; }, function (v) { state.quant = v; persist(); }, 'Nauhoituksen tahdistus');
+    buildSeg($('#seg-click'), [{ t: 'Pois', v: false }, { t: 'Päällä', v: true }],
+      function () { return state.click; }, function (v) { state.click = v; persist(); }, 'Metronomin klik');
+
+    var bpm = $('#bpm');
+    bpm.addEventListener('input', function () { state.bpm = +bpm.value; syncBpm(); persist(); });
+    $('#bpm-dn').addEventListener('click', function () { state.bpm = clamp(state.bpm - 1, 60, 180); syncBpm(); persist(); });
+    $('#bpm-up').addEventListener('click', function () { state.bpm = clamp(state.bpm + 1, 60, 180); syncBpm(); persist(); });
+    $('#play').addEventListener('click', function () { if (playing) stopTransport(); else startTransport(); });
+    $('#undo').addEventListener('click', undo);
+    $('#mic-add').addEventListener('click', addMic);
+    $('#d-rand').addEventListener('click', randomDrums);
+    $('#d-clear').addEventListener('click', function () {
+      state.drums = DRUMS.map(function () { return row([]); });
+      syncDrums(); persist(); say('Rumpukone tyhjennetty.');
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      var tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      var k = e.key.toLowerCase(), pi = PAD_KEYS.indexOf(k);
+      if (pi >= 0) { if (!e.repeat) padDown(pi, 'k' + k); e.preventDefault(); return; }
+      if (e.key === ' ' && tag !== 'BUTTON') { e.preventDefault(); if (playing) stopTransport(); else startTransport(); }
+      else if (k === 'r' && !e.repeat && active < 3) toggleArm(active);
+    });
+    document.addEventListener('keyup', function (e) {
+      var k = e.key.toLowerCase();
+      if (PAD_KEYS.indexOf(k) >= 0) padUp('k' + k);
+    });
+    window.addEventListener('blur', releaseAll);
+
+    syncBpm(); syncPadUI(); syncAllLanes(); syncPlay(); syncUndo();
+    syncers.forEach(function (f) { f(); });
+    say('Paina Soita. Valitse raita, paina nauhoitusnappia ja soita padeilla.');
+
+    if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(serialize);
+    requestAnimationFrame(frame);
+  }
+
+  var hot = window.claude && window.claude.hot;
+  if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

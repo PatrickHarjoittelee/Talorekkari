@@ -1,0 +1,9 @@
+{
+  "appId": "fi.loopiraturi.app",
+  "appName": "Loopiraturi",
+  "webDir": "www",
+  "backgroundColor": "#0a2325",
+  "server": {
+    "androidScheme": "https"
+  }
+}
