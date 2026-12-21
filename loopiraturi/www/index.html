@@ -1052,6 +1052,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     return { time: t, bar: abs / 16 };
   }
 
+  // Time of the start of the drum machine's current loop.
+  function loopOrigin() {
+    var e = stepLog[stepLog.length - 1];
+    return e ? e.time - e.step * stepDur() : ctx.currentTime;
+  }
   function micTeardown(r) {
     r.sp.onaudioprocess = null;
     try { r.src.disconnect(); r.sp.disconnect(); r.silent.disconnect(); } catch (e) { /* already disconnected */ }
@@ -1083,11 +1088,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       var sp = ctx.createScriptProcessor(4096, 1, 1);
       var silent = ctx.createGain(); silent.gain.value = 0;
       var r = { stream: stream, src: src, sp: sp, silent: silent, chunks: [], peaks: [], n: 0, t0: ctx.currentTime, capT0: null,
-        sync: state.micSync, bpm: state.bpm, startAt: 0, startBar: 0, endAt: 0, stopping: false };
+        sync: state.micSync, bpm: state.bpm, startAt: 0, startBar: 0, endAt: 0, stopping: false, stopT: 0, N: state.bars, origin: 0 };
       if (r.sync) {
         if (!playing) startTransport();
-        var nb = nextBar(0.02);
-        r.startAt = nb.time; r.startBar = nb.bar;
+        r.origin = loopOrigin();
+        r.startAt = ctx.currentTime;
       }
       sp.onaudioprocess = function (e) {
         if (m.rec !== r) return;
@@ -1095,12 +1100,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         for (var k = 0; k < d.length; k++) { var a = Math.abs(d[k]); if (a > pk) pk = a; }
         if (r.capT0 === null) r.capT0 = ctx.currentTime - d.length / ctx.sampleRate;
         r.chunks.push(d); r.peaks.push(pk); r.n += d.length;
-        if (r.sync && r.stopping && ctx.currentTime >= r.endAt + Math.max(latSec(), 0) + 0.12) { micFinishSync(i); return; }
+        if (r.sync && r.stopping && r.capT0 + r.n / ctx.sampleRate >= r.stopT + Math.max(latSec(), 0)) { micFinishSync(i); return; }
         if (r.n >= ctx.sampleRate * MIC_MAX) micStop(i, true);
       };
       src.connect(sp); sp.connect(silent); silent.connect(ctx.destination);
       m.rec = r;
-      say(r.sync ? 'Nauhoitus alkaa seuraavan tahdin alusta. Lopeta päättää sen tahdin loppuun.' :
+      say(r.sync ? 'Nauhoitus alkoi heti. Silmukan pituus on ' + r.N + ' tahtia. Lopeta päättää sen heti.' :
         'Nauhoitus raidalle M' + (i + 1) + '. Paina Lopeta, kun olet valmis.');
       syncMic(i);
     }).catch(function () {
@@ -1113,12 +1118,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     if (!r) return;
     if (!r.sync) { micFinishFree(i); return; }
     var now = ctx.currentTime;
-    if (now < r.startAt) { micAbort(i); say('Nauhoitus peruttu ennen tahdin alkua.'); return; }
-    if (!r.stopping && !force && playing) {
-      var bd = 16 * stepDur(), endAt = nextBar(0.02).time;
-      while (endAt - r.startAt < bd * 0.9) endAt += bd;
-      r.endAt = endAt; r.stopping = true;
-      say('Nauhoitus päättyy tahdin loppuun.');
+    if (r.capT0 === null) { micAbort(i); say('Nauhoitus peruttu.'); return; }
+    if (!r.stopping && !force && ctx.state === 'running') {
+      // stop at once; only wait for the last audio block of the microphone to arrive (under 0.1 s)
+      r.stopT = now; r.stopping = true;
       syncMic(i);
       return;
     }
@@ -1145,11 +1148,23 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   // Cut the loop out of the raw capture using the current latency correction.
   function micRender(i) {
     var m = mics[i], q = m.raw, sr = q.sr || ctx.sampleRate, L = q.L;
-    var s0 = Math.round((q.startAt - q.capT0 + latSec()) * sr);
-    var buf = ctx.createBuffer(1, L, sr), ch = buf.getChannelData(0), raw = q.data;
-    for (var k = 0; k < L; k++) { var idx = s0 + k; ch[k] = (idx >= 0 && idx < raw.length) ? raw[idx] : 0; }
-    var fade = 96;
-    for (var f = 0; f < fade; f++) { var g = f / fade; ch[f] *= g; ch[L - 1 - f] *= g; }
+    var buf = ctx.createBuffer(1, L, sr), ch = buf.getChannelData(0), raw = q.data, fade = 96, f, g;
+    if (q.origin === undefined) {
+      // older recordings: loop cut from a bar line
+      var s0 = Math.round((q.startAt - q.capT0 + latSec()) * sr);
+      for (var k = 0; k < L; k++) { var idx = s0 + k; ch[k] = (idx >= 0 && idx < raw.length) ? raw[idx] : 0; }
+      for (f = 0; f < fade; f++) { g = f / fade; ch[f] *= g; ch[L - 1 - f] *= g; }
+    } else {
+      // free-start recording: place every captured sample at its position in the loop (a longer take overwrites the first)
+      var n = raw.length, p0 = Math.round((q.capT0 - latSec() - q.origin) * sr);
+      p0 = ((p0 % L) + L) % L;
+      for (var j = 0; j < n; j++) ch[(p0 + j) % L] = raw[j];
+      var span = Math.min(n, L), first = (p0 + n - span) % L, last = (p0 + n - 1) % L;
+      for (f = 0; f < fade && f < span / 2; f++) {
+        g = f / fade;
+        ch[(first + f) % L] *= g; ch[((last - f) % L + L) % L] *= g;
+      }
+    }
     m.buf = buf; m.peaks = computePeaks(buf, 600);
   }
   function micRebuildAll() {
@@ -1169,16 +1184,18 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     m.rec = null;
     micTeardown(r);
     var sr = ctx.sampleRate, bd = barDur(r.bpm);
-    var endT = Math.min(r.stopping ? r.endAt : Infinity, ctx.currentTime);
-    var N = Math.max(1, Math.round((endT - r.startAt) / bd));
+    var N = r.N;
     if (r.capT0 === null || r.n < sr * 0.25) { say('Nauhoitus jäi liian lyhyeksi.'); syncMic(i); return; }
     var L = Math.round(N * bd * sr);
-    m.raw = { data: concatChunks(r.chunks, r.n), startAt: r.startAt, capT0: r.capT0, L: L, sr: sr };
+    m.raw = { data: concatChunks(r.chunks, r.n), origin: r.origin, capT0: r.capT0, L: L, sr: sr };
     micRender(i);
     m.offset = 0;
-    m.sync = true; m.bars = N; m.recBpm = r.bpm; m.phase = ((r.startBar % N) + N) % N;
+    m.sync = true; m.bars = N; m.recBpm = r.bpm; m.phase = 0;
     markAudio('m' + i);
-    micPlay(i);
+    if (playing && stepLog.length) {
+      var when = ctx.currentTime + 0.03;
+      micPlay(i, when, (when - loopOrigin()) / (16 * stepDur()));
+    } else micPlay(i);
     say('Raita M' + (i + 1) + ': ' + (N === 1 ? '1 tahti' : N + ' tahtia') + ', soi rumpukoneen tahdissa.');
     syncMic(i);
   }
@@ -1439,8 +1456,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         }
       }
       if (r.sync) {
-        tm.textContent = waiting ? 'Odottaa tahtia…' :
-          (r.stopping ? 'Päättyy tahtiin…' : 'Tahti ' + (Math.floor((now - r.startAt) / (16 * stepDur())) + 1));
+        var lp = Math.max(0, now - r.origin) % (r.N * 16 * stepDur());
+        tm.textContent = r.stopping ? 'Päättyy…' : 'Tahti ' + (Math.floor(lp / (16 * stepDur())) + 1) + '/' + r.N;
       } else {
         tm.textContent = fmtT(now - r.t0) + ' / ' + fmtT(MIC_MAX);
       }
