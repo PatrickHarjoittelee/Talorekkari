@@ -13,7 +13,7 @@
  * ja sijainnin jako on päällä.
  */
 
-var PLAYER_HEAD = ['id', 'secret', 'code', 'name', 'coat', 'x', 'n', 'h', 'v', 'invX', 'invN', 'invT', 'msgI', 'msgT', 'seen', 'share'];
+var PLAYER_HEAD = ['id', 'secret', 'code', 'name', 'coat', 'x', 'n', 'h', 'v', 'invX', 'invN', 'invT', 'msgI', 'msgT', 'seen', 'share', 'look'];
 var PRESET_COUNT = 14; // pikaviestejä on tasan 14; tekstit ovat vain pelissä, verkossa kulkee vain numero 0..13
 var ALIAS_ADJ = ['Nopea', 'Utelias', 'Rohkea', 'Iloinen', 'Hiljainen', 'Tuulinen', 'Kultainen', 'Reipas', 'Utuinen', 'Aurinkoinen', 'Hurja', 'Sininen', 'Punainen', 'Vihreä', 'Pieni', 'Viisas', 'Pirteä', 'Lempeä', 'Kiltti', 'Sulava', 'Rento', 'Hassu', 'Tähtinen', 'Lumoava', 'Salaperäinen', 'Kimmeltävä'];
 var ALIAS_ANI = ['Kettu', 'Pöllö', 'Saukko', 'Hylje', 'Joutsen', 'Siili', 'Kärppä', 'Lokki', 'Ilves', 'Majava', 'Hirvi', 'Orava', 'Kotka', 'Sorsa', 'Jänis', 'Kurki', 'Näätä', 'Peura', 'Susi', 'Karhu', 'Metso', 'Varis', 'Pöllönen', 'Taimen', 'Delfiini', 'Lunni'];
@@ -105,6 +105,7 @@ function sync_(req) {
     inv.t ? num_(inv.x, 20000) : '', inv.t ? num_(inv.n, 20000) : '', inv.t ? num_(inv.t, 4e12) : '', // kutsu = vain koordinaatit, ei tekstiä
     msgOk ? msg.i : '', msgOk ? num_(msg.t, 4e12) : '',
     now, share ? 1 : 0,
+    (Number.isInteger(req.look) && req.look >= 0 && req.look < 4096) ? req.look : 0, // rotu ja merkit pienenä lukuna
   ];
   if (a.p) sh.getRange(a.p.rowIndex, 1, 1, row.length).setValues([row]);
   else sh.appendRow(row);
@@ -126,7 +127,7 @@ function sync_(req) {
     if (theirs[c]) {
       var visible = r[15] === 1 || r[15] === '1';
       friends.push({
-        code: c, name: r[3], coat: r[4], age: now - r[14],
+        code: c, name: r[3], coat: r[4], look: Number(r[16]) || 0, age: now - r[14],
         x: visible ? r[5] : null, n: visible ? r[6] : null, h: r[7], v: r[8],
         inv: r[9] !== '' && now - r[11] < 600000 ? { x: r[9], n: r[10], t: r[11] } : null,
         msg: r[12] !== '' && now - r[13] < 60000 ? { i: r[12], t: r[13] } : null,

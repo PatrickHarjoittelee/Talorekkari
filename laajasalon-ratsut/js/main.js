@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { loadData, WORLD, project, unproject, BBOX } from './geo.js';
 import { buildWorld } from './world.js';
-import { createHorse, gaitOf, GAIT_NAME } from './horse.js';
+import { createHorse, gaitOf, GAIT_NAME, BREEDS, FACE_NAMES, SOCK_NAMES, BODY_NAMES, MANES, MANE_NAMES, DEFAULT_LOOK, decodeLook, encodeLook, randomLook } from './horse.js';
 import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe, makeBeacon } from './models.js';
 import { api, syncEnabled, getApiUrl, setApiUrl, newIdentity, randomAlias, isAlias, PRESETS } from './sync.js';
 
@@ -12,15 +12,16 @@ const params = new URLSearchParams(location.search);
 
 // ---------- Tallennus (vain selaimessa) ----------
 const SAVE_KEY = 'laajasalon-ratsut-v1';
-const COATS = ['#8b5a2b', '#3b2a22', '#d8d0c0', '#b9783a', '#6f6a66', '#e6c27a'];
+const COATS = ['#a8582a', '#8b5a2b', '#3b2a22', '#1d1b1b', '#d8d0c0', '#b9783a', '#6f6a66', '#e6c27a'];
 let S = {
-  started: false, name: 'Salama', coat: COATS[0], coins: 12,
+  started: false, name: 'Salama', coat: COATS[0], look: DEFAULT_LOOK, coins: 12,
   stats: { food: 80, water: 80, clean: 70, energy: 100, mood: 70 },
   home: null, bonds: {}, shoes: [], dist: 0, alwaysDay: false,
   found: [], shadows: null, share: true, meet: {}, invite: null, msg: null, alias: null, id: null, secret: null,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* uusi peli */ }
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* ei haittaa */ } };
+if (!Number.isInteger(S.look)) S.look = DEFAULT_LOOK;
 if (!S.id) Object.assign(S, newIdentity());
 if (!isAlias(S.alias)) S.alias = randomAlias(); // vanhat numeroidut aliakset uusitaan
 save();
@@ -389,7 +390,7 @@ function spawnFriends(poi) {
   names.forEach((name, i) => {
     const a = (i / count) * Math.PI * 1.2 + 0.4 + Math.random() * 0.3;
     const f = world.findFree(poi.x + Math.cos(a) * 9, poi.n + Math.sin(a) * 9, 14, 2) || { x: poi.x + 8, n: poi.n };
-    const h = createHorse({ coat: COATS[Math.floor(Math.random() * COATS.length)], rider: RIDER_COLORS[i % RIDER_COLORS.length] });
+    const h = createHorse({ coat: COATS[Math.floor(Math.random() * COATS.length)], look: randomLook(), rider: RIDER_COLORS[i % RIDER_COLORS.length] });
     const fr = { name, horse: h, x: f.x, n: f.n, h: facing(f.x, f.n, poi.x, poi.n), v: 0, home: poi, following: false, stuck: 0 };
     toWorld(h.group, fr.x, fr.n, fr.h);
     scene.add(h.group);
@@ -484,7 +485,7 @@ async function netTick() {
   try {
     const inv = S.invite && Date.now() - S.invite.t < 600000 ? S.invite : null;
     const msg = S.msg && Date.now() - S.msg.t < 60000 ? S.msg : null;
-    const res = await api('sync', { id: S.id, secret: S.secret, name: S.alias, msg, coat: S.coat, x: player.x, n: player.n, h: player.h, v: player.v, share: S.share, inv });
+    const res = await api('sync', { id: S.id, secret: S.secret, name: S.alias, msg, coat: S.coat, look: S.look, x: player.x, n: player.n, h: player.h, v: player.v, share: S.share, inv });
     net.code = res.code; net.friends = res.friends || []; net.incoming = res.incoming || []; net.outgoing = res.outgoing || [];
     net.ok = true; net.err = '';
     applyRemote(net.friends);
@@ -499,7 +500,7 @@ function applyRemote(list) {
     live.add(f.code);
     let r = remote.get(f.code);
     if (!r) {
-      const h = createHorse({ coat: /^#[0-9a-f]{6}$/i.test(f.coat) ? f.coat : '#8b5a2b', rider: '#2f9d9d' });
+      const h = createHorse({ coat: /^#[0-9a-f]{6}$/i.test(f.coat) ? f.coat : '#8b5a2b', look: f.look, rider: '#2f9d9d' });
       scene.add(h.group);
       const label = makeLabel('👤 ' + f.name); label.scale.set(7, 1.5, 1); scene.add(label);
       r = { horse: h, label, x: f.x, n: f.n, h: f.h, v: 0, tx: f.x, tn: f.n, th: f.h, name: f.name, code: f.code };
@@ -726,19 +727,81 @@ function addressMenu() {
   setTimeout(() => node.querySelector('#addr')?.focus(), 50);
 }
 
-function horseMenu() {
+// ---------- Hevosen muokkaus: rotu, merkit, värit + esikatselu ----------
+let prev = null;
+function renderPreview(cv, coat, look) {
+  const W = 320, Hh = 200;
+  if (!prev) {
+    const sc = new THREE.Scene();
+    sc.background = new THREE.Color('#bcd6e6');
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x8a9a7a, 1.5));
+    const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(4, 7, 5); sc.add(d);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), new THREE.MeshLambertMaterial({ color: '#7f9a62' }));
+    ground.rotation.x = -Math.PI / 2; sc.add(ground);
+    const cam = new THREE.PerspectiveCamera(34, W / Hh, 0.1, 50);
+    cam.position.set(-5.4, 2.4, 5.2); cam.lookAt(0, 1.35, 0.3);
+    const rt = new THREE.WebGLRenderTarget(W, Hh, { samples: 4 });
+    rt.texture.colorSpace = THREE.SRGBColorSpace;
+    prev = { sc, cam, rt, buf: new Uint8Array(W * Hh * 4), horse: null };
+  }
+  if (prev.horse) { prev.sc.remove(prev.horse.group); prev.horse.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
+  prev.horse = createHorse({ coat, look, withRider: false });
+  prev.horse.group.rotation.y = 0;
+  prev.sc.add(prev.horse.group);
+  renderer.setRenderTarget(prev.rt);
+  renderer.render(prev.sc, prev.cam);
+  renderer.setRenderTarget(null);
+  renderer.readRenderTargetPixels(prev.rt, 0, 0, W, Hh, prev.buf);
+  cv.width = W; cv.height = Hh;
+  const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, Hh);
+  for (let y = 0; y < Hh; y++) img.data.set(prev.buf.subarray((Hh - 1 - y) * W * 4, (Hh - y) * W * 4), y * W * 4);
+  ctx.putImageData(img, 0, 0);
+}
+
+function horseEditor(withName) {
+  const st = { coat: S.coat, ...decodeLook(S.look) };
   const node = document.createElement('div');
-  node.innerHTML = `<input type="text" id="hn" maxlength="14" value="${S.name.replace(/"/g, '')}"><div class="swatches"></div>`;
-  const sw = node.querySelector('.swatches');
-  let coat = S.coat;
-  COATS.forEach((c) => {
-    const s = document.createElement('span'); s.style.background = c; if (c === coat) s.className = 'sel';
-    s.onclick = () => { coat = c; sw.querySelectorAll('span').forEach((x) => x.classList.toggle('sel', x === s)); };
-    sw.append(s);
-  });
+  node.innerHTML = (withName ? `<input type="text" id="hn" maxlength="14" value="${esc(S.name)}">` : '') +
+    '<canvas class="hprev"></canvas><p class="note" id="binfo"></p><div id="rows"></div>';
+  const cv = node.querySelector('canvas'), rows = node.querySelector('#rows'), info = node.querySelector('#binfo');
+  const refresh = () => { info.textContent = `${BREEDS[st.breed].name}: ${BREEDS[st.breed].info}`; renderPreview(cv, st.coat, encodeLook(st)); };
+  const row = (title, opts, key, color) => {
+    const h = document.createElement('div'); h.className = 'rlabel'; h.textContent = title;
+    const box = document.createElement('div'); box.className = color ? 'swatches' : 'chips';
+    opts.forEach((o, i) => {
+      const el = document.createElement(color ? 'span' : 'button');
+      if (color) { el.style.background = o; el.title = MANE_NAMES[i] || ''; } else el.textContent = o;
+      const val = color && key === 'coat' ? o : i;
+      const sel = () => (st[key] === val);
+      el.className = sel() ? 'sel' : '';
+      el.onclick = () => { st[key] = val; box.querySelectorAll(':scope > *').forEach((x, j) => x.classList.toggle('sel', (color && key === 'coat' ? opts[j] : j) === val)); refresh(); };
+      box.append(el);
+    });
+    rows.append(h, box);
+  };
+  const build = () => {
+    rows.textContent = '';
+    row('Rotu', BREEDS.map((b) => b.name), 'breed');
+    row('Turkin väri', COATS, 'coat', true);
+    row('Otsa', FACE_NAMES, 'face');
+    row('Jalat', SOCK_NAMES, 'socks');
+    row('Kuvio', BODY_NAMES, 'body');
+    row('Harjan ja hännän väri', MANES, 'mane', true);
+    refresh();
+  };
+  build();
+  const rnd = document.createElement('button'); rnd.className = 'chips'; rnd.style.cssText = 'margin-top:10px';
+  rnd.innerHTML = '<button type="button">🎲 Arvo uusi hevonen</button>';
+  rnd.firstChild.onclick = () => { Object.assign(st, decodeLook(randomLook()), { coat: COATS[Math.floor(Math.random() * COATS.length)] }); build(); };
+  node.append(rnd);
+  return { node, st, get look() { return encodeLook(st); } };
+}
+
+function horseMenu() {
+  const ed = horseEditor(true);
   openMenu(() => ({
-    title: 'Oma hevonen', sub: 'Nimi ja väri', node,
-    items: [{ label: 'Tallenna', run: () => { S.name = (node.querySelector('#hn').value.trim() || 'Salama').slice(0, 14); S.coat = coat; rebuildHorse(); save(); refreshHud(); closeMenu(); } }],
+    title: 'Oma hevonen', sub: 'Nimi, rotu ja merkit', node: ed.node,
+    items: [{ label: 'Tallenna', run: () => { S.name = (ed.node.querySelector('#hn').value.trim() || 'Salama').slice(0, 14); S.coat = ed.st.coat; S.look = ed.look; rebuildHorse(); save(); refreshHud(); closeMenu(); } }],
   }));
 }
 
@@ -752,7 +815,7 @@ function openMainMenu() {
       { label: '🧭 Pikamatka', run: () => travelMenu() },
       { label: '🏠 Aseta koti tähän (H)', note: 'Rakentaa kodin ja oman tallin tähän lähelle', run: () => { setHomeHere(); } },
       { label: '📍 Hae kotiosoite', run: () => addressMenu() },
-      { label: '🐴 Hevosen nimi ja väri', run: () => horseMenu() },
+      { label: '🐴 Hevonen: nimi, rotu ja merkit', run: () => horseMenu() },
       { label: S.shadows ? '🌗 Varjot: päällä' : '🌗 Varjot: pois', note: 'Pois päältä, jos peli nykii', run: () => { S.shadows = !S.shadows; applyShadows(); save(); } },
       { label: S.alwaysDay ? '🌙 Käytä oikeaa valoa' : '☀️ Aina päivä', run: () => { S.alwaysDay = !S.alwaysDay; updateLighting(); save(); } },
     ],
@@ -760,25 +823,20 @@ function openMainMenu() {
 }
 
 function startMenu() {
-  const node = document.createElement('div');
-  node.innerHTML = `<input type="text" id="hn" maxlength="14" value="${S.name}"><div class="swatches"></div><p class="note">Ratsasta Laajasalon oikeilla kaduilla, hoida hevostasi talleilla ja tapaa kaverit kioskeilla. Peli on täysin selaimessa, eikä tietoja lähetetä palvelimelle.</p>`;
-  const sw = node.querySelector('.swatches');
-  let coat = S.coat;
-  COATS.forEach((c) => {
-    const s = document.createElement('span'); s.style.background = c; if (c === coat) s.className = 'sel';
-    s.onclick = () => { coat = c; sw.querySelectorAll('span').forEach((x) => x.classList.toggle('sel', x === s)); };
-    sw.append(s);
-  });
+  const ed = horseEditor(true);
+  const note = document.createElement('p'); note.className = 'note';
+  note.textContent = 'Ratsasta Laajasalon oikeilla kaduilla, hoida hevostasi talleilla ja tapaa kaverit kioskeilla. Peli on täysin selaimessa.';
+  ed.node.append(note);
   openMenu(() => ({
-    title: 'Laajasalon Ratsut', sub: 'Nimeä hevosesi ja valitse väri', node, closable: false,
-    items: [{ label: 'Aloita ratsastus', run: () => { S.name = (node.querySelector('#hn').value.trim() || 'Salama').slice(0, 14); S.coat = coat; S.started = true; save(); closeMenu(); beginGame(); } }],
+    title: 'Laajasalon Ratsut', sub: 'Valitse hevosesi rotu ja merkit', node: ed.node, closable: false,
+    items: [{ label: 'Aloita ratsastus', run: () => { S.name = (ed.node.querySelector('#hn').value.trim() || 'Salama').slice(0, 14); S.coat = ed.st.coat; S.look = ed.look; S.started = true; save(); closeMenu(); beginGame(); } }],
   }));
 }
 
 // ---------- Pelaaja ----------
 function rebuildHorse() {
   if (horse) scene.remove(horse.group);
-  horse = createHorse({ coat: S.coat });
+  horse = createHorse({ coat: S.coat, look: S.look });
   scene.add(horse.group);
 }
 
