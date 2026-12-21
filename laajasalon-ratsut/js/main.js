@@ -4,7 +4,7 @@ import { loadData, WORLD, project, unproject, BBOX } from './geo.js';
 import { buildWorld } from './world.js';
 import { createHorse } from './horse.js';
 import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe, makeBeacon } from './models.js';
-import { api, syncEnabled, getApiUrl, setApiUrl, newIdentity, randomAlias, PRESETS } from './sync.js';
+import { api, syncEnabled, getApiUrl, setApiUrl, newIdentity, randomAlias, isAlias, PRESETS } from './sync.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -22,7 +22,7 @@ let S = {
 try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* uusi peli */ }
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* ei haittaa */ } };
 if (!S.id) Object.assign(S, newIdentity());
-if (!S.alias) S.alias = randomAlias();
+if (!isAlias(S.alias)) S.alias = randomAlias(); // vanhat numeroidut aliakset uusitaan
 save();
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const esc = (t) => String(t).replace(/[<>&"]/g, '');

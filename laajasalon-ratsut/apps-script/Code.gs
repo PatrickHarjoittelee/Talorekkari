@@ -15,7 +15,8 @@
 
 var PLAYER_HEAD = ['id', 'secret', 'code', 'name', 'coat', 'x', 'n', 'h', 'v', 'invKey', 'invName', 'invT', 'msgI', 'msgT', 'seen', 'share'];
 var PRESET_COUNT = 40; // sallitut pikaviestinumerot 0..39 (tekstit ovat vain pelissä)
-var ALIAS_RE = /^[A-Za-zÅÄÖåäö]{3,12} [A-Za-zÅÄÖåäö]{3,12} \d{1,2}$/;
+var ALIAS_ADJ = ['Nopea', 'Utelias', 'Rohkea', 'Iloinen', 'Hiljainen', 'Tuulinen', 'Kultainen', 'Reipas', 'Utuinen', 'Aurinkoinen', 'Hurja', 'Sininen', 'Punainen', 'Vihreä', 'Pieni', 'Viisas', 'Pirteä', 'Lempeä', 'Kiltti', 'Sulava', 'Rento', 'Hassu', 'Tähtinen', 'Lumoava', 'Salaperäinen', 'Kimmeltävä'];
+var ALIAS_ANI = ['Kettu', 'Pöllö', 'Saukko', 'Hylje', 'Joutsen', 'Siili', 'Kärppä', 'Lokki', 'Ilves', 'Majava', 'Hirvi', 'Orava', 'Kotka', 'Sorsa', 'Jänis', 'Kurki', 'Näätä', 'Peura', 'Susi', 'Karhu', 'Metso', 'Varis', 'Pöllönen', 'Taimen', 'Delfiini', 'Lunni'];
 var FRIEND_HEAD = ['owner', 'friend', 'created'];
 var ONLINE_MS = 45000;
 
@@ -59,8 +60,9 @@ function clean_(s, n) { return String(s == null ? '' : s).replace(/[<>"&]/g, '')
 function num_(v, lim) { v = Number(v); return isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0; }
 
 function alias_(s) {
-  s = String(s == null ? '' : s);
-  return ALIAS_RE.test(s) ? s : 'Ratsastaja'; // vapaata tekstiä ei hyväksytä
+  // Vain sanalistoista muodostettu alias kelpaa; vapaata tekstiä ei hyväksytä.
+  var p = String(s == null ? '' : s).split(' ');
+  return p.length === 2 && ALIAS_ADJ.indexOf(p[0]) >= 0 && ALIAS_ANI.indexOf(p[1]) >= 0 ? p.join(' ') : 'Ratsastaja';
 }
 
 function newCode_(players) {

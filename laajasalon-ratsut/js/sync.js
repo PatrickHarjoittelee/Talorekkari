@@ -26,10 +26,12 @@ export async function api(action, body = {}) {
 }
 
 // Satunnainen alias: ainoa nimi, jonka muut pelaajat näkevät. Ei vapaata tekstiä.
-const ADJ = ['Nopea', 'Utelias', 'Rohkea', 'Iloinen', 'Hiljainen', 'Tuulinen', 'Kultainen', 'Reipas', 'Utuinen', 'Aurinkoinen', 'Hurja', 'Utelias'];
-const ANI = ['Kettu', 'Pöllö', 'Saukko', 'Hylje', 'Joutsen', 'Siili', 'Kärppä', 'Lokki', 'Ilves', 'Majava', 'Hirvi', 'Orava'];
+const ADJ = ['Nopea', 'Utelias', 'Rohkea', 'Iloinen', 'Hiljainen', 'Tuulinen', 'Kultainen', 'Reipas', 'Utuinen', 'Aurinkoinen', 'Hurja', 'Sininen', 'Punainen', 'Vihreä', 'Pieni', 'Viisas', 'Pirteä', 'Lempeä', 'Kiltti', 'Sulava', 'Rento', 'Hassu', 'Tähtinen', 'Lumoava', 'Salaperäinen', 'Kimmeltävä'];
+const ANI = ['Kettu', 'Pöllö', 'Saukko', 'Hylje', 'Joutsen', 'Siili', 'Kärppä', 'Lokki', 'Ilves', 'Majava', 'Hirvi', 'Orava', 'Kotka', 'Sorsa', 'Jänis', 'Kurki', 'Näätä', 'Peura', 'Susi', 'Karhu', 'Metso', 'Varis', 'Pöllönen', 'Taimen', 'Delfiini', 'Lunni'];
 const pick = (a) => a[crypto.getRandomValues(new Uint8Array(1))[0] % a.length];
-export const randomAlias = () => `${pick(ADJ)} ${pick(ANI)} ${10 + (crypto.getRandomValues(new Uint8Array(1))[0] % 90)}`;
+// Pelkät kaksi sanaa, ei numeroita.
+export const randomAlias = () => `${pick(ADJ)} ${pick(ANI)}`;
+export const isAlias = (s) => { const p = String(s || '').split(' '); return p.length === 2 && ADJ.includes(p[0]) && ANI.includes(p[1]); };
 
 // Valmiit pikaviestit. Verkon yli kulkee vain viestin numero.
 export const PRESETS = [

@@ -4,8 +4,9 @@ const http = require('http');
 const players = new Map(); // id -> row
 const friends = []; // {owner, friend}
 const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const ALIAS_RE = /^[A-Za-zÅÄÖåäö]{3,12} [A-Za-zÅÄÖåäö]{3,12} \d{1,2}$/;
-const alias = (s) => (ALIAS_RE.test(String(s ?? '')) ? s : 'Ratsastaja');
+const ALIAS_ADJ = ['Nopea', 'Utelias', 'Rohkea', 'Iloinen', 'Hiljainen', 'Tuulinen', 'Kultainen', 'Reipas', 'Utuinen', 'Aurinkoinen', 'Hurja', 'Sininen', 'Punainen', 'Vihreä', 'Pieni', 'Viisas', 'Pirteä', 'Lempeä', 'Kiltti', 'Sulava', 'Rento', 'Hassu', 'Tähtinen', 'Lumoava', 'Salaperäinen', 'Kimmeltävä'];
+const ALIAS_ANI = ['Kettu', 'Pöllö', 'Saukko', 'Hylje', 'Joutsen', 'Siili', 'Kärppä', 'Lokki', 'Ilves', 'Majava', 'Hirvi', 'Orava', 'Kotka', 'Sorsa', 'Jänis', 'Kurki', 'Näätä', 'Peura', 'Susi', 'Karhu', 'Metso', 'Varis', 'Pöllönen', 'Taimen', 'Delfiini', 'Lunni'];
+const alias = (s) => { const p = String(s ?? '').split(' '); return p.length === 2 && ALIAS_ADJ.includes(p[0]) && ALIAS_ANI.includes(p[1]) ? p.join(' ') : 'Ratsastaja'; };
 const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 8; i++) c += chars[Math.floor(Math.random() * chars.length)]; if (![...players.values()].some((p) => p.code === c)) return c; } };
 const clean = (s, n) => String(s == null ? '' : s).replace(/[<>"&]/g, '').slice(0, n);
 const num = (v, l) => { v = Number(v); return Number.isFinite(v) ? Math.max(-l, Math.min(l, v)) : 0; };
