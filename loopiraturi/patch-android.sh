@@ -18,3 +18,19 @@ grep -n "uses-permission\|uses-feature" "$M"
 rm -rf "$RES"/drawable-land-* "$RES"/drawable-port-*
 cp -r icons/res/. "$RES/"
 echo "Icons and splash copied."
+
+# Sign debug builds with the fixed key in signing/, so every build can update the one installed before.
+cat >> android/app/build.gradle <<'GRADLE'
+
+android {
+    signingConfigs {
+        debug {
+            storeFile file("$rootDir/../signing/debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+}
+GRADLE
+echo "Fixed debug signing configured."
