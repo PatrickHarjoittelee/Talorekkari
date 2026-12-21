@@ -140,6 +140,13 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .mic[hidden]{display:none}
 .mclose{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:18px;line-height:1;padding:0;color:var(--muted)}
 .mclose:hover{color:var(--ink);border-color:var(--muted)}
+.latbox{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}
+.lat-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.lat-top .lab{margin-bottom:0}
+.lat-top output{font-family:var(--font-mono);font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+.lat-row{display:flex;align-items:center;gap:12px}
+.lat-row input{flex:1;min-width:0}
+.hint{margin:4px 0 0;color:var(--muted);font-size:13px;max-width:60ch}
 .madd{width:100%;height:44px;margin-top:8px;border-style:dashed;font-size:15px}
 .mbtn.clr{flex:none;width:46px;padding:0}
 
@@ -197,6 +204,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <div><span class="lab">Padien tahdistus</span><div class="seg" id="seg-quant"></div></div>
       <div><span class="lab">Mikkiraidat</span><div class="seg" id="seg-micsync"></div></div>
       <div><span class="lab">Klik</span><div class="seg" id="seg-click"></div></div>
+    </div>
+    <div class="latbox">
+      <div class="lat-top"><span class="lab">Mikin viivekorjaus</span><output id="lat-val" for="lat">0 ms</output></div>
+      <div class="lat-row">
+        <input type="range" id="lat" min="-200" max="300" step="5" value="0" aria-label="Mikin viivekorjaus millisekunteina">
+        <button class="tbtn" id="lat-measure" type="button">Mittaa</button>
+      </div>
+      <p class="hint">Jos nauhoitus kuuluu rytmin perässä, nosta arvoa. Jos se kuuluu edellä, laske. Mittaa soittaa napsahduksia kaiuttimesta ja kuuntelee ne mikrofonilla, joten käytä kovaa äänenvoimakkuutta ja irrota kuulokkeet.</p>
     </div>
   </section>
 
@@ -286,7 +301,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function defaults() {
     return {
-      bpm: 96, bars: 2, quant: 1, click: false, micSync: true,
+      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0,
       scale: 'mollipent', root: 0, oct: 2,
       drums: [row([0, 6, 10]), row([4, 12]), row([0, 2, 4, 6, 8, 10, 12, 14]), row([12])],
       tracks: [
@@ -306,6 +321,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     if (s.quant === 0 || s.quant === 1 || s.quant === 2) d.quant = s.quant;
     d.click = !!s.click;
     if (typeof s.micSync === 'boolean') d.micSync = s.micSync;
+    if (isNum(s.micLatMs)) d.micLatMs = clamp(Math.round(s.micLatMs), -200, 300);
     if (SCALES[s.scale]) d.scale = s.scale;
     if (isNum(s.root)) d.root = clamp(Math.round(s.root), 0, 11);
     if (isNum(s.oct)) d.oct = clamp(Math.round(s.oct), 1, 6);
@@ -658,6 +674,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function fmtT(sec) { var m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ':' + (s < 10 ? '0' : '') + s; }
   function barDur(bpm) { return 16 * 60 / bpm / 4; }
   function micLat() { return (ctx.outputLatency || 0) + (ctx.baseLatency || 0) + 0.03; }
+  function latSec() { return micLat() + state.micLatMs / 1000; }
 
   // Next bar line of the drum machine that is at least minAhead seconds away: { time, bar } (bar counts from transport start).
   function nextBar(minAhead) {
@@ -716,7 +733,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         for (var k = 0; k < d.length; k++) { var a = Math.abs(d[k]); if (a > pk) pk = a; }
         if (r.capT0 === null) r.capT0 = ctx.currentTime - d.length / ctx.sampleRate;
         r.chunks.push(d); r.peaks.push(pk); r.n += d.length;
-        if (r.sync && r.stopping && ctx.currentTime >= r.endAt + micLat() + 0.12) { micFinishSync(i); return; }
+        if (r.sync && r.stopping && ctx.currentTime >= r.endAt + Math.max(latSec(), 0) + 0.12) { micFinishSync(i); return; }
         if (r.n >= ctx.sampleRate * MIC_MAX) micStop(i, true);
       };
       src.connect(sp); sp.connect(silent); silent.connect(ctx.destination);
@@ -756,12 +773,33 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     ch.set(concatChunks(r.chunks, r.n));
     var fade = Math.min(256, Math.floor(r.n / 4));
     for (var k = 0; k < fade; k++) { var g = k / fade; ch[k] *= g; ch[r.n - 1 - k] *= g; }
-    m.buf = buf; m.peaks = computePeaks(buf, 600); m.offset = 0; m.sync = false; m.bars = 0;
+    m.buf = buf; m.peaks = computePeaks(buf, 600); m.raw = null; m.offset = 0; m.sync = false; m.bars = 0;
     micPlay(i);
     say('Raita M' + (i + 1) + ' silmukoi nyt, ' + buf.duration.toFixed(1) + ' s.');
     syncMic(i);
   }
 
+  // Cut the loop out of the raw capture using the current latency correction.
+  function micRender(i) {
+    var m = mics[i], q = m.raw, sr = ctx.sampleRate, L = q.L;
+    var s0 = Math.round((q.startAt - q.capT0 + latSec()) * sr);
+    var buf = ctx.createBuffer(1, L, sr), ch = buf.getChannelData(0), raw = q.data;
+    for (var k = 0; k < L; k++) { var idx = s0 + k; ch[k] = (idx >= 0 && idx < raw.length) ? raw[idx] : 0; }
+    var fade = 96;
+    for (var f = 0; f < fade; f++) { var g = f / fade; ch[f] *= g; ch[L - 1 - f] *= g; }
+    m.buf = buf; m.peaks = computePeaks(buf, 600);
+  }
+  function micRebuildAll() {
+    if (!ctx) return;
+    mics.forEach(function (m, i) {
+      if (!m.sync || !m.raw || m.rec) return;
+      var was = m.playing;
+      if (was) micPause(i, true);
+      micRender(i);
+      if (was) micPlay(i);
+      syncMic(i);
+    });
+  }
   function micFinishSync(i) {
     var m = mics[i], r = m.rec;
     if (!r) return;
@@ -771,13 +809,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     var endT = Math.min(r.stopping ? r.endAt : Infinity, ctx.currentTime);
     var N = Math.max(1, Math.round((endT - r.startAt) / bd));
     if (r.capT0 === null || r.n < sr * 0.25) { say('Nauhoitus jäi liian lyhyeksi.'); syncMic(i); return; }
-    var L = Math.round(N * bd * sr), raw = concatChunks(r.chunks, r.n);
-    var s0 = Math.round((r.startAt - r.capT0 + micLat()) * sr);
-    var buf = ctx.createBuffer(1, L, sr), ch = buf.getChannelData(0);
-    for (var k = 0; k < L; k++) { var idx = s0 + k; ch[k] = (idx >= 0 && idx < raw.length) ? raw[idx] : 0; }
-    var fade = 96;
-    for (var f = 0; f < fade; f++) { var g = f / fade; ch[f] *= g; ch[L - 1 - f] *= g; }
-    m.buf = buf; m.peaks = computePeaks(buf, 600); m.offset = 0;
+    var L = Math.round(N * bd * sr);
+    m.raw = { data: concatChunks(r.chunks, r.n), startAt: r.startAt, capT0: r.capT0, L: L };
+    micRender(i);
+    m.offset = 0;
     m.sync = true; m.bars = N; m.recBpm = r.bpm; m.phase = ((r.startBar % N) + N) % N;
     micPlay(i);
     say('Raita M' + (i + 1) + ': ' + (N === 1 ? '1 tahti' : N + ' tahtia') + ', soi rumpukoneen tahdissa.');
@@ -827,7 +862,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function micClear(i) {
     micAbort(i); micPause(i);
     var m = mics[i];
-    m.buf = null; m.peaks = null; m.offset = 0; m.sync = false; m.bars = 0; m.want = false;
+    m.buf = null; m.peaks = null; m.raw = null; m.offset = 0; m.sync = false; m.bars = 0; m.want = false;
     syncMic(i);
     say('Nauhoitus poistettu raidalta M' + (i + 1) + '.');
   }
@@ -844,6 +879,86 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     var d = m.buf.duration;
     return (m.playing ? micPosSec(i) : (m.offset % d)) / d;
   }
+  /* findDelays */
+  // For each scheduled click time t, return how late the first loud sample arrived in the capture.
+  function findDelays(raw, capT0, sr, times) {
+    var out = [];
+    times.forEach(function (t) {
+      var a = Math.max(0, Math.round((t - capT0 - 0.05) * sr)), b = Math.min(raw.length, Math.round((t - capT0 + 0.45) * sr));
+      var na = Math.max(0, Math.round((t - capT0 - 0.25) * sr)), nb = Math.max(na + 1, Math.round((t - capT0 - 0.05) * sr));
+      var pk = 0, nl = 0, i, v;
+      for (i = a; i < b; i++) { v = Math.abs(raw[i]); if (v > pk) pk = v; }
+      for (i = na; i < nb && i < raw.length; i++) { v = Math.abs(raw[i]); if (v > nl) nl = v; }
+      if (pk < 0.02 || pk < nl * 4) return;
+      var thr = Math.max(pk * 0.4, nl * 3);
+      for (i = a; i < b; i++) {
+        if (Math.abs(raw[i]) >= thr) { var d = capT0 + i / sr - t; if (d > 0.002) out.push(d); break; }
+      }
+    });
+    return out;
+  }
+  function medianDelay(delays) {
+    if (delays.length < 3) return null;
+    var d = delays.slice().sort(function (x, y) { return x - y; }), med = d[Math.floor(d.length / 2)];
+    var good = d.filter(function (x) { return Math.abs(x - med) < 0.015; });
+    return good.length >= 3 ? good[Math.floor(good.length / 2)] : null;
+  }
+  /* end findDelays */
+
+  var measuring = false;
+  function clickBurst(t) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 2500;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.001); g.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.03);
+  }
+  function measureLatency() {
+    if (measuring) return;
+    ensureAudio();
+    mics.forEach(function (m, j) { if (m.rec) micStop(j, true); });
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      say('Mikrofoni ei ole käytettävissä tällä laitteella.');
+      return;
+    }
+    measuring = true; $('#lat-measure').disabled = true;
+    function done() { measuring = false; $('#lat-measure').disabled = false; }
+    say('Mitataan viivettä. Pidä hiljaista.');
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+      var src = ctx.createMediaStreamSource(stream), sp = ctx.createScriptProcessor(4096, 1, 1), silent = ctx.createGain();
+      silent.gain.value = 0;
+      var chunks = [], n = 0, capT0 = null;
+      sp.onaudioprocess = function (e) {
+        var d = new Float32Array(e.inputBuffer.getChannelData(0));
+        if (capT0 === null) capT0 = ctx.currentTime - d.length / ctx.sampleRate;
+        chunks.push(d); n += d.length;
+      };
+      src.connect(sp); sp.connect(silent); silent.connect(ctx.destination);
+      var t0 = ctx.currentTime + 0.8, times = [0, 1, 2, 3, 4].map(function (k) { return t0 + k * 0.6; });
+      times.forEach(clickBurst);
+      setTimeout(function () {
+        sp.onaudioprocess = null;
+        try { src.disconnect(); sp.disconnect(); silent.disconnect(); } catch (e) { /* ignore */ }
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        var L = capT0 === null ? null : medianDelay(findDelays(concatChunks(chunks, n), capT0, ctx.sampleRate, times));
+        if (L === null) {
+          say('Mittaus ei onnistunut. Nosta äänenvoimakkuutta, irrota kuulokkeet ja pidä hiljaista, tai säädä viive käsin.');
+        } else {
+          state.micLatMs = clamp(Math.round((L - micLat()) * 1000 / 5) * 5, -200, 300);
+          syncLat(); micRebuildAll(); persist();
+          say('Viive mitattu: ' + Math.round(L * 1000) + ' ms. Korjaus asetettu (' + state.micLatMs + ' ms).');
+        }
+        done();
+      }, (0.8 + 5 * 0.6 + 0.8) * 1000);
+    }).catch(function () {
+      say('Mikrofoni ei ole käytettävissä. Salli mikrofoni laitteen asetuksista: Asetukset, Sovellukset, Loopiraturi, Luvat.');
+      done();
+    });
+  }
+  function syncLat() {
+    $('#lat').value = state.micLatMs;
+    $('#lat-val').textContent = (state.micLatMs > 0 ? '+' : '') + state.micLatMs + ' ms';
+  }
+
   // Keep synced loops in step with the drum machine when the tempo changes.
   function micRetune() {
     if (!ctx) return;
@@ -1309,6 +1424,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     $('#play').addEventListener('click', function () { if (playing) stopTransport(); else startTransport(); });
     $('#undo').addEventListener('click', undo);
     $('#mic-add').addEventListener('click', addMic);
+    $('#lat').addEventListener('input', function () { state.micLatMs = +$('#lat').value; syncLat(); persist(); });
+    $('#lat').addEventListener('change', micRebuildAll);
+    $('#lat-measure').addEventListener('click', measureLatency);
     $('#d-rand').addEventListener('click', randomDrums);
     $('#d-clear').addEventListener('click', function () {
       state.drums = DRUMS.map(function () { return row([]); });
@@ -1330,7 +1448,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     });
     window.addEventListener('blur', releaseAll);
 
-    syncBpm(); syncPadUI(); syncAllLanes(); syncPlay(); syncUndo();
+    syncBpm(); syncLat(); syncPadUI(); syncAllLanes(); syncPlay(); syncUndo();
     syncers.forEach(function (f) { f(); });
     say('Paina Soita. Valitse raita, paina nauhoitusnappia ja soita padeilla.');
 
