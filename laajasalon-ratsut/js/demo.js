@@ -82,6 +82,19 @@ export function makeDemo() {
     }
   }
 
+  // Puita ja katulamppuja katujen varsille, asuinalue ja pensaikko
+  for (const line of roads) {
+    for (let i = 0; i < line.length; i += 2) {
+      const [px, pn] = line[i];
+      if (r() < 0.5) els.push(node(px + 7 + r() * 3, pn + 6 + r() * 3, { natural: 'tree' }));
+      if (r() < 0.25) els.push(node(px - 6, pn - 5, { highway: 'street_lamp' }));
+    }
+  }
+  const resid = blob(-100, 300, 700, 600); resid.push(resid[0]);
+  els.push(way(resid, { landuse: 'residential' }));
+  const scrub = blob(800, 600, 160, 120); scrub.push(scrub[0]);
+  els.push(way(scrub, { natural: 'scrub' }));
+
   // Kioskit ja talli
   els.push(node(150, 400, { shop: 'kiosk', name: 'Demokioski Keskusta' }));
   els.push(node(-380, -200, { amenity: 'cafe', name: 'Demokahvila Ranta' }));

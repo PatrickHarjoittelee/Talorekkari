@@ -26,12 +26,14 @@ python3 -m http.server 8000
 | Näppäin | Toiminto |
 |---|---|
 | W A S D / nuolet | ratsasta |
-| Shift | laukka |
+| X | kävely |
+| Shift | laukka (omat jalkojen liikkeet; ravi on oletus) |
 | E | talli / kioski |
 | H | aseta koti ja kotitalli tähän |
 | T | valikko (pikamatka, kotiosoite, hevosen nimi/väri) |
-| M | minikartan zoom |
+| M / minikartan painallus | iso kartta: kaikki maamerkit, vedä, zoomaa, napauta paikkaa pikamatkaa varten |
 | L | päivä/oikea valo |
+| T > Varjot | varjot päälle/pois (oletuksena päällä vain tietokoneella) |
 | hiiri (vedä) / rulla | kamera |
 
 Kosketuslaitteella: ruudun joystick, Laukka-, E- ja valikkopainikkeet.
@@ -69,3 +71,13 @@ Kosketusohjaus: joystick, Laukka- ja E-painikkeet sekä valikko. Kameraa käänn
 
 - Karttadata © OpenStreetMapin tekijät (ODbL).
 - Three.js (MIT) on kopioitu kansioon `vendor/`.
+
+## Valmiiksi haettu karttadata (suositus julkaisuun)
+
+Jotta jokaisen pelaajan selaimen ei tarvitse kutsua Overpassia, hae data kerran ja tallenna se pelin mukaan:
+
+```bash
+node tools/fetch-osm.mjs   # luo data/laajasalo.json (tarvitsee verkkoyhteyden, Node 18+)
+```
+
+Peli lataa `data/laajasalo.json`-tiedoston ensisijaisesti ja käyttää Overpassia vain, jos tiedostoa ei ole.

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { loadData, WORLD, project, unproject, BBOX } from './geo.js';
 import { buildWorld } from './world.js';
-import { createHorse } from './horse.js';
+import { createHorse, gaitOf, GAIT_NAME } from './horse.js';
 import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe, makeBeacon } from './models.js';
 import { api, syncEnabled, getApiUrl, setApiUrl, newIdentity, randomAlias, isAlias, PRESETS } from './sync.js';
 
@@ -17,7 +17,7 @@ let S = {
   started: false, name: 'Salama', coat: COATS[0], coins: 12,
   stats: { food: 80, water: 80, clean: 70, energy: 100, mood: 70 },
   home: null, bonds: {}, shoes: [], dist: 0, alwaysDay: false,
-  found: [], share: true, meet: {}, invite: null, msg: null, alias: null, id: null, secret: null,
+  found: [], shadows: null, share: true, meet: {}, invite: null, msg: null, alias: null, id: null, secret: null,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* uusi peli */ }
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* ei haittaa */ } };
@@ -31,6 +31,10 @@ const esc = (t) => String(t).replace(/[<>&"]/g, '');
 const canvas = $('#c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.25 : 1.75));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+if (S.shadows === null) S.shadows = !isTouch; // varjot oletuksena vain tietokoneella
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 1, 3500);
 const hemi = new THREE.HemisphereLight('#cfe8ff', '#6b7d5a', 1);
@@ -40,27 +44,79 @@ scene.add(hemi, sun);
 const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
-function sunElevationDeg(d = new Date()) {
+// Aurinko: korkeus ja ilmansuunta Helsingin oikean ajan mukaan
+function sunState(d = new Date()) {
   const lat = (60.17 * Math.PI) / 180;
   const doy = Math.floor((d - new Date(Date.UTC(d.getUTCFullYear(), 0, 0))) / 86400000);
   const dec = (-23.44 * Math.cos(((2 * Math.PI) / 365) * (doy + 10)) * Math.PI) / 180;
   const solarH = d.getUTCHours() + d.getUTCMinutes() / 60 + 25.05 / 15;
   const ha = ((solarH - 12) * 15 * Math.PI) / 180;
-  return (Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha)) * 180) / Math.PI;
+  const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha));
+  const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) + Math.PI; // pohjoisesta myötäpäivään
+  return { el, az };
 }
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const NIGHT = new THREE.Color('#0d1830'), DAY = new THREE.Color('#9fd0ee'), DUSK = new THREE.Color('#e9a77b');
+
+// Taivaskupu (liukuväri) ja aurinko
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color('#5a9ad0') }, bottom: { value: new THREE.Color('#bfe0f2') } },
+  vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float t = clamp(vP.y * 1.5, 0.0, 1.0); gl_FragColor = linearToOutputTexel(vec4(mix(bottom, top, pow(t, 0.65)), 1.0)); }',
+});
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(3000, 24, 12), skyMat);
+skyDome.renderOrder = -2; skyDome.frustumCulled = false;
+scene.add(skyDome);
+const sunSprite = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'); const g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,250,225,1)'); g.addColorStop(0.18, 'rgba(255,235,170,0.95)'); g.addColorStop(0.5, 'rgba(255,215,140,0.25)'); g.addColorStop(1, 'rgba(255,200,120,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false }));
+  m.scale.set(420, 420, 1); m.renderOrder = -1;
+  return m;
+})();
+scene.add(sunSprite);
+scene.add(sun.target);
+
+const SKY = {
+  nightH: new THREE.Color('#162441'), nightT: new THREE.Color('#050a16'),
+  dayH: new THREE.Color('#cfe6f2'), dayT: new THREE.Color('#4f90cf'),
+  duskH: new THREE.Color('#f0a878'), duskT: new THREE.Color('#5b6fa6'),
+};
+const lightDir = new THREE.Vector3(0.5, 0.8, 0.3);
 function updateLighting() {
-  const elev = S.alwaysDay ? 35 : sunElevationDeg();
-  const d = smooth(-7, 8, elev);
-  const dusk = Math.max(0, 1 - Math.abs(elev - 2) / 8);
-  const sky = NIGHT.clone().lerp(DAY, d).lerp(DUSK, dusk * 0.55);
-  scene.background = sky;
-  scene.fog = new THREE.Fog(sky, isTouch ? 180 : 250, isTouch ? 900 : 1300);
-  hemi.intensity = 0.85 + 0.5 * d;
-  sun.intensity = 0.2 + 0.85 * d;
+  const st = sunState();
+  const el = S.alwaysDay ? 0.62 : st.el;
+  const elDeg = (el * 180) / Math.PI;
+  const d = smooth(-7, 8, elDeg);
+  const dusk = Math.max(0, 1 - Math.abs(elDeg - 2) / 9);
+  const horizon = SKY.nightH.clone().lerp(SKY.dayH, d).lerp(SKY.duskH, dusk * 0.6);
+  const top = SKY.nightT.clone().lerp(SKY.dayT, d).lerp(SKY.duskT, dusk * 0.3);
+  skyMat.uniforms.bottom.value.copy(horizon); skyMat.uniforms.top.value.copy(top);
+  scene.background = horizon;
+  scene.fog = new THREE.Fog(horizon, isTouch ? 180 : 250, isTouch ? 900 : 1400);
+  const sd = new THREE.Vector3(Math.sin(st.az) * Math.cos(el), Math.sin(el), -Math.cos(st.az) * Math.cos(el));
+  lightDir.copy(sd); lightDir.y = Math.max(lightDir.y, 0.3); lightDir.normalize();
+  sunSprite.userData.dir = sd;
+  sunSprite.visible = sd.y > -0.02;
+  sunSprite.material.opacity = clamp(0.4 + d, 0, 1);
+  hemi.intensity = 0.8 + 0.5 * d;
+  hemi.color.set('#9fb6e8').lerp(new THREE.Color('#d8ecff'), d);
+  sun.color.set('#9bb4ff').lerp(new THREE.Color('#fff1d6'), d).lerp(new THREE.Color('#ffc58a'), dusk * 0.5);
+  sun.intensity = 0.25 + 1.0 * d;
   const t = new Date().toLocaleTimeString('fi-FI', { timeZone: 'Europe/Helsinki', hour: '2-digit', minute: '2-digit' });
-  $('#clock').textContent = S.alwaysDay ? 'Valo: aina päivä' : `Helsingin aika ${t} · aurinko ${Math.round(elev)}°`;
+  $('#clock').textContent = S.alwaysDay ? 'Valo: aina päivä' : `Helsingin aika ${t} · aurinko ${Math.round(elDeg)}°`;
+}
+function applyShadows() {
+  renderer.shadowMap.enabled = !!S.shadows;
+  sun.castShadow = !!S.shadows;
+  sun.shadow.mapSize.set(2048, 2048);
+  const cam = sun.shadow.camera;
+  cam.left = -150; cam.right = 150; cam.top = 150; cam.bottom = -150; cam.near = 20; cam.far = 600;
+  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.35;
+  cam.updateProjectionMatrix();
+  scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
 }
 
 // ---------- Käyttöliittymä ----------
@@ -99,6 +155,7 @@ modal.addEventListener('pointerdown', (e) => { if (e.target === modal && menuBui
 const statEls = {};
 document.querySelectorAll('.stat').forEach((el) => { statEls[el.dataset.k] = el; });
 function refreshHud() {
+  $('#hGait').textContent = Math.abs(player.v) < 0.4 ? 'Seisoo' : GAIT_NAME[gaitOf(player.v)];
   $('#hName').textContent = S.name;
   $('#hCoins').textContent = Math.floor(S.coins);
   for (const k in statEls) {
@@ -119,7 +176,7 @@ let camDrag = false, camOffYaw = 0, camPitch = 0.38, camDist = 9;
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') closeMenu(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
-  if (e.code === 'Escape') { if (menuBuild && menuBuild().closable !== false) closeMenu(); return; }
+  if (e.code === 'Escape') { if (menuBuild && menuBuild().closable !== false) closeMenu(); else if (!menuBuild && big.open) closeBigMap(); return; }
   if (menuBuild) return;
   keys[e.code] = true;
   if (!started) return;
@@ -128,7 +185,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT' || e.code === 'Tab') openMainMenu();
   if (e.code === 'KeyF') friendsMenu();
   if (e.code === 'KeyC') chatMenu();
-  if (e.code === 'KeyM') miniZoom = miniZoom === 1 ? 0.45 : 1;
+  if (e.code === 'KeyM') { if (big.open) closeBigMap(); else openBigMap(); }
   if (e.code === 'KeyL') { S.alwaysDay = !S.alwaysDay; updateLighting(); save(); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -172,7 +229,7 @@ const pois = [];            // { type, name, x, n, r, group, label }
 const shoes = [];           // { id, x, n, group }
 let friends = [];           // paikalla olevat kaverit
 let followUntil = 0, lastFriendSpawn = -99;
-let miniZoom = 1;
+const miniZoom = 1;
 let nearest = null;
 let homeGroup = null, homePoi = null;
 
@@ -696,6 +753,7 @@ function openMainMenu() {
       { label: '🏠 Aseta koti tähän (H)', note: 'Rakentaa kodin ja oman tallin tähän lähelle', run: () => { setHomeHere(); } },
       { label: '📍 Hae kotiosoite', run: () => addressMenu() },
       { label: '🐴 Hevosen nimi ja väri', run: () => horseMenu() },
+      { label: S.shadows ? '🌗 Varjot: päällä' : '🌗 Varjot: pois', note: 'Pois päältä, jos peli nykii', run: () => { S.shadows = !S.shadows; applyShadows(); save(); } },
       { label: S.alwaysDay ? '🌙 Käytä oikeaa valoa' : '☀️ Aina päivä', run: () => { S.alwaysDay = !S.alwaysDay; updateLighting(); save(); } },
     ],
   }));
@@ -725,12 +783,13 @@ function rebuildHorse() {
 }
 
 function updatePlayer(dt) {
-  const locked = !!menuBuild;
+  const locked = !!menuBuild || big.open;
   const fwd = locked ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) || (touch.y < -0.2 ? -touch.y : touch.y > 0.2 ? -touch.y * 0.4 : 0);
   const steer = locked ? 0 : (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0) || -touch.x;
   const gallop = !locked && (keys.ShiftLeft || keys.ShiftRight || touch.gallop);
   const tired = 0.55 + 0.45 * (S.stats.energy / 100);
-  const target = fwd > 0 ? fwd * (gallop ? 13 : 7) * tired : fwd * 2.5;
+  const base = keys.KeyX ? 3 : gallop ? 15 : 7.5;   // kävely / laukka / ravi
+  const target = fwd > 0 ? fwd * base * tired : fwd * 2.5;
   player.v += (target - player.v) * Math.min(1, dt * (Math.abs(target) > Math.abs(player.v) ? 1.6 : 3));
   if (Math.abs(player.v) < 0.05 && !target) player.v = 0;
   const turnRate = (steer * (2.4 - Math.min(1.5, Math.abs(player.v) / 9))) * (Math.abs(player.v) > 0.3 ? 1 : 0.7);
@@ -748,7 +807,7 @@ function updatePlayer(dt) {
   // Tilat
   const s = S.stats, sp = Math.abs(player.v);
   s.food -= dt * 0.1; s.water -= dt * (0.13 + sp * 0.008); s.clean -= dt * (0.04 + sp * 0.004);
-  s.energy -= dt * (sp > 9 ? 0.5 : sp > 2 ? 0.12 : -0.12);
+  s.energy -= dt * (sp > 9.5 ? 0.6 : sp > 2 ? 0.12 : -0.12);
   s.mood -= dt * (0.04 + (Math.min(s.food, s.water, s.clean) < 20 ? 0.12 : 0)) - (sp > 2 ? dt * 0.03 : 0);
   for (const k in s) s[k] = clamp(s[k], 0, 100);
 
@@ -765,6 +824,12 @@ function updateCamera(dt) {
   const cy = 2.6 + Math.sin(camPitch) * d;
   camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 6));
   camera.lookAt(tx, 2.2, tz);
+  const fov = 60 + 9 * clamp((Math.abs(player.v) - 7) / 8, 0, 1);
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+  skyDome.position.copy(camera.position);
+  if (sunSprite.userData.dir) sunSprite.position.copy(camera.position).addScaledVector(sunSprite.userData.dir, 2500);
+  sun.target.position.set(tx, 0, tz);
+  sun.position.set(tx, 0, tz).addScaledVector(lightDir, 260);
 }
 
 function updatePois() {
@@ -842,6 +907,127 @@ function drawMini() {
   c.restore();
 }
 
+// ---------- Iso kartta ----------
+const big = { open: false, s: 0.2, vx: 0, vn: 0 };
+const bigEl = $('#bigmap'), bigCv = $('#bigCanvas'), bctx = bigCv.getContext('2d');
+let bigFitS = 0.2;
+function bigResize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  bigCv.width = Math.round(innerWidth * dpr); bigCv.height = Math.round(innerHeight * dpr);
+}
+function bigFit() {
+  const ww = WORLD.maxX - WORLD.minX, wh = WORLD.maxN - WORLD.minN;
+  bigFitS = Math.min(innerWidth / ww, innerHeight / wh) * 0.95;
+  big.s = bigFitS; big.vx = (WORLD.minX + WORLD.maxX) / 2; big.vn = (WORLD.minN + WORLD.maxN) / 2;
+}
+function openBigMap() {
+  if (!started || !world || menuBuild) return;
+  big.open = true; bigEl.hidden = false; bigResize(); bigFit(); drawBig();
+}
+function closeBigMap() { big.open = false; bigEl.hidden = true; }
+const toScr = (x, n) => [(x - big.vx) * big.s + innerWidth / 2, (big.vn - n) * big.s + innerHeight / 2];
+const POI_COLOR = { stable: '#d6453d', homestable: '#3d6f8f', kiosk: '#f2b84b', home: '#4aa3df', landmark: '#9bd17a' };
+
+function drawBig() {
+  const c = bctx, W = innerWidth, H = innerHeight, dpr = bigCv.width / W;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.fillStyle = '#3f86b0'; c.fillRect(0, 0, W, H);
+  c.save();
+  c.translate(W / 2, H / 2); c.scale(big.s, big.s); c.translate(-big.vx, big.vn);
+  c.imageSmoothingEnabled = true;
+  c.drawImage(world.mini.canvas, WORLD.minX, -WORLD.maxN, WORLD.maxX - WORLD.minX, WORLD.maxN - WORLD.minN);
+  c.restore();
+
+  const showAll = big.s > bigFitS * 1.8;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const drawMarker = (p, sx, sy, forceLabel) => {
+    if (sx < -40 || sy < -40 || sx > W + 40 || sy > H + 40) return;
+    const color = p.color || POI_COLOR[p.type] || '#fff';
+    c.beginPath(); c.arc(sx, sy, 13, 0, 7); c.fillStyle = color; c.fill();
+    c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke();
+    c.font = '14px system-ui, sans-serif'; c.fillStyle = '#000'; c.fillText(p.emoji || '•', sx, sy + 1);
+    if (forceLabel || showAll) {
+      c.font = '600 12px system-ui, sans-serif';
+      const w = c.measureText(p.name).width + 10;
+      c.fillStyle = 'rgba(14,24,34,0.82)'; c.beginPath(); c.roundRect(sx - w / 2, sy + 16, w, 18, 6); c.fill();
+      c.fillStyle = '#fff'; c.fillText(p.name, sx, sy + 25);
+    }
+  };
+  // Kioskit ensin (alle), sitten tallit ja maamerkit päälle
+  for (const p of pois) if (p.type === 'kiosk') { const [x, y] = toScr(p.x, p.n); drawMarker(p, x, y, false); }
+  for (const p of pois) if (p.type !== 'kiosk') { const [x, y] = toScr(p.x, p.n); drawMarker(p, x, y, true); }
+  // Kaverit
+  for (const r of remote.values()) {
+    const [x, y] = toScr(r.x, r.n);
+    c.beginPath(); c.arc(x, y, 9, 0, 7); c.fillStyle = '#35d0ff'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke();
+    c.font = '600 12px system-ui, sans-serif'; c.fillStyle = '#fff'; c.fillText(r.name, x, y - 18);
+    if (r.invPoi) { const [tx, ty] = toScr(r.invPoi.x, r.invPoi.n); c.strokeStyle = '#ff5ea8'; c.lineWidth = 3; c.beginPath(); c.arc(tx, ty, 20 + 3 * Math.sin(performance.now() / 250), 0, 7); c.stroke(); }
+  }
+  // Pelaaja
+  const [px, py] = toScr(player.x, player.n);
+  c.save(); c.translate(px, py); c.rotate(player.h - Math.PI);
+  c.fillStyle = '#fff'; c.strokeStyle = '#1b2a38'; c.lineWidth = 2.5;
+  c.beginPath(); c.moveTo(0, 14); c.lineTo(10, -11); c.lineTo(0, -5); c.lineTo(-10, -11); c.closePath(); c.stroke(); c.fill();
+  c.restore();
+  c.font = '600 12px system-ui, sans-serif'; c.fillStyle = '#fff'; c.fillText('Sinä', px, py - 20);
+}
+
+function bigZoom(f, cx = innerWidth / 2, cy = innerHeight / 2) {
+  const ns = clamp(big.s * f, bigFitS * 0.7, bigFitS * 12);
+  // Pidä kohdistuskohta paikallaan
+  const wx = (cx - innerWidth / 2) / big.s + big.vx, wn = big.vn - (cy - innerHeight / 2) / big.s;
+  big.s = ns;
+  big.vx = wx - (cx - innerWidth / 2) / ns; big.vn = wn + (cy - innerHeight / 2) / ns;
+  drawBig();
+}
+{
+  const ptrs = new Map();
+  let startT = 0, moved = 0, pinch = 0;
+  bigCv.addEventListener('pointerdown', (e) => {
+    bigCv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 1) { startT = performance.now(); moved = 0; }
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+  });
+  bigCv.addEventListener('pointermove', (e) => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (ptrs.size === 1) { big.vx -= dx / big.s; big.vn += dy / big.s; moved += Math.abs(dx) + Math.abs(dy); drawBig(); }
+    else if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) bigZoom(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      pinch = d; moved += 99;
+    }
+  });
+  const up = (e) => {
+    const wasSingle = ptrs.size === 1;
+    ptrs.delete(e.pointerId); pinch = 0;
+    if (wasSingle && moved < 8 && performance.now() - startT < 400) bigTap(e.clientX, e.clientY);
+  };
+  bigCv.addEventListener('pointerup', up);
+  bigCv.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); pinch = 0; });
+  bigCv.addEventListener('wheel', (e) => { e.preventDefault(); bigZoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+}
+function bigTap(sx, sy) {
+  let best = null, bd = 24;
+  for (const p of pois) { const [x, y] = toScr(p.x, p.n); const d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = p; } }
+  if (!best) return;
+  openMenu(() => ({
+    title: `${best.emoji} ${best.name}`,
+    sub: best.type === 'landmark' ? 'Maamerkki' : best.type === 'kiosk' ? 'Pysähdyspaikka' : best.type === 'stable' || best.type === 'homestable' ? 'Talli' : 'Koti',
+    items: [
+      { label: '🧭 Pikamatka tänne', run: () => { closeBigMap(); teleport(best.x, best.n, best.name); } },
+      { label: 'Sulje', run: () => closeMenu() },
+    ],
+  }));
+}
+$('#bmPlus').addEventListener('click', () => bigZoom(1.5));
+$('#bmMinus').addEventListener('click', () => bigZoom(1 / 1.5));
+$('#bmMe').addEventListener('click', () => { big.vx = player.x; big.vn = player.n; if (big.s < bigFitS * 2.5) big.s = bigFitS * 2.5; drawBig(); });
+$('#bmClose').addEventListener('click', closeBigMap);
+$('#mini').addEventListener('click', openBigMap);
+addEventListener('resize', () => { if (big.open) { bigResize(); drawBig(); } });
+
 // ---------- Käynnistys ----------
 function beginGame() {
   started = true;
@@ -864,7 +1050,7 @@ function loop(now) {
   if (started) {
     updatePlayer(dt); updateCamera(dt); updatePois(); updateFriends(dt); updateRemote(dt);
     hudT += dt; saveT += dt;
-    if (hudT > 0.25) { hudT = 0; refreshHud(); drawMini(); drawFriendsHud(); if (menuLive && menuBuild) renderMenu(); }
+    if (hudT > 0.25) { hudT = 0; refreshHud(); drawMini(); drawFriendsHud(); if (big.open) drawBig(); if (menuLive && menuBuild) renderMenu(); }
     netT += dt; if (netT > 6) { netT = 0; netTick(); }
     if (saveT > 8) { saveT = 0; save(); }
     if (!(updatePois.warned) && Math.min(...Object.values(S.stats)) < 15) { updatePois.warned = true; toast(`${S.name} tarvitsee hoitoa — käy tallilla`); setTimeout(() => { updatePois.warned = false; }, 60000); }
@@ -880,7 +1066,7 @@ function loop(now) {
     await new Promise((r) => setTimeout(r, 30));
     world = buildWorld(scene, data);
     placePois(); placeShoes(); placeHome();
-    updateLighting(); setInterval(updateLighting, 60000);
+    updateLighting(); applyShadows(); setInterval(updateLighting, 60000);
     $('#loading').style.display = 'none';
     requestAnimationFrame(loop);
     if (S.started) beginGame(); else startMenu();

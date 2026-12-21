@@ -9,8 +9,8 @@ export const project = (lat, lon) => ({ x: (lon - ORIGIN.lon) * M_LON, n: (lat -
 export const unproject = (x, n) => ({ lat: ORIGIN.lat + n / M_LAT, lon: ORIGIN.lon + x / M_LON });
 
 // Pelialue (Laajasalon pääosa) ja suurempi alue rantaviivan hakuun.
-export const BBOX = { s: 60.153, w: 25.025, n: 60.186, e: 25.078 };
-export const COAST_BBOX = { s: 60.135, w: 25.0, n: 60.205, e: 25.11 };
+export const BBOX = { s: 60.145, w: 25.010, n: 60.195, e: 25.095 };
+export const COAST_BBOX = { s: 60.130, w: 24.990, n: 60.210, e: 25.115 };
 
 const _a = project(BBOX.s, BBOX.w);
 const _b = project(BBOX.n, BBOX.e);
@@ -45,14 +45,16 @@ const bb = (b) => `${b.s},${b.w},${b.n},${b.e}`;
 const HIGHWAYS =
   'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian|footway|path|track|cycleway|bridleway';
 
-function mainQuery() {
+export function mainQuery() {
   const b = bb(BBOX);
-  return `[out:json][timeout:60];
+  return `[out:json][timeout:90];
 (
   way["building"](${b});
   way["highway"~"^(${HIGHWAYS})$"](${b});
-  way["natural"~"^(water|wood)$"](${b});
-  way["landuse"~"^(forest|grass|meadow|recreation_ground|village_green|cemetery)$"](${b});
+  way["natural"~"^(water|wood|scrub|grassland|heath|wetland|bare_rock)$"](${b});
+  way["landuse"~"^(forest|grass|meadow|recreation_ground|village_green|cemetery|residential|industrial|commercial|retail|farmland|allotments|brownfield|construction)$"](${b});
+  node["natural"="tree"](${b});
+  node["highway"="street_lamp"](${b});
   way["leisure"~"^(park|garden|nature_reserve|pitch|playground|common)$"](${b});
   nwr["amenity"~"^(stables|cafe|ice_cream|fast_food|school|place_of_worship|library)$"](${b});
   nwr["shop"~"^(kiosk|convenience|supermarket|mall)$"](${b});
@@ -63,7 +65,7 @@ function mainQuery() {
 out geom;`;
 }
 
-function coastQuery() {
+export function coastQuery() {
   return `[out:json][timeout:60];
 way["natural"="coastline"](${bb(COAST_BBOX)});
 out geom;`;
@@ -74,7 +76,7 @@ const ENDPOINTS = [
   'https://overpass.kumi.systems/api/interpreter',
 ];
 
-async function overpass(query) {
+export async function overpass(query) {
   let lastErr;
   for (const ep of ENDPOINTS) {
     try {
@@ -82,7 +84,7 @@ async function overpass(query) {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'data=' + encodeURIComponent(query),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(100000),
       });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return await r.json();
@@ -158,10 +160,14 @@ function simplify(ring, minDist = 2.5) {
 }
 
 export function parse(main, coastJson) {
-  const out = { v: 2, landmarks: [], buildings: [], roads: [], water: [], wood: [], green: [], kiosks: [], stables: [], land: [], demo: false };
+  const out = { v: 3, trees: [], lamps: [], landmarks: [], buildings: [], roads: [], water: [], wood: [], green: [], kiosks: [], stables: [], land: [], demo: false };
 
   for (const el of main.elements || []) {
     const t = el.tags || {};
+    if (el.type === 'node') {
+      if (t.natural === 'tree') { const q = project(el.lat, el.lon); out.trees.push([r1(q.x), r1(q.n)]); continue; }
+      if (t.highway === 'street_lamp') { const q = project(el.lat, el.lon); out.lamps.push([r1(q.x), r1(q.n)]); continue; }
+    }
     let poly = null;
     if (el.type === 'way' && el.geometry) poly = toLocal(el.geometry);
 
@@ -193,6 +199,8 @@ export function parse(main, coastJson) {
       closeOpen(poly); if (poly.length >= 3) out.water.push(poly);
     } else if (t.natural === 'wood' || t.landuse === 'forest') {
       closeOpen(poly); if (poly.length >= 3) out.wood.push(poly);
+    } else if (['scrub', 'grassland', 'heath', 'wetland', 'bare_rock'].includes(t.natural)) {
+      closeOpen(poly); if (poly.length >= 3) out.green.push({ pts: poly, kind: t.natural });
     } else if (t.natural === 'beach') {
       closeOpen(poly); if (poly.length >= 3) out.green.push({ pts: poly, kind: 'beach' });
     } else if (GREEN_LEISURE.has(t.leisure) || (t.landuse && !t.leisure)) {
@@ -209,6 +217,8 @@ export function parse(main, coastJson) {
     kept.push(l);
   }
   out.landmarks = kept;
+  out.trees = out.trees.slice(0, 9000);
+  out.lamps = out.lamps.slice(0, 3500);
 
   const coastWays = ((coastJson && coastJson.elements) || [])
     .filter((e) => e.type === 'way' && e.geometry && e.geometry.length > 1)
@@ -219,24 +229,46 @@ export function parse(main, coastJson) {
   return out;
 }
 
-const CACHE_KEY = 'laajasalon-ratsut-osm-v2';
 const CACHE_MS = 7 * 24 * 3600 * 1000;
+const DATA_V = 3;
 
-function readCache() {
-  try {
-    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-    if (c && Date.now() - c.t < CACHE_MS && c.data && c.data.v === 2) return c.data;
-  } catch { /* ei välimuistia */ }
-  return null;
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('laajasalon-ratsut', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
 }
-function writeCache(data) {
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data })); } catch { /* liian iso, ei haittaa */ }
+async function readCache() {
+  try {
+    const db = await idb();
+    return await new Promise((res) => {
+      const q = db.transaction('kv').objectStore('kv').get('osm-v3');
+      q.onsuccess = () => { const c = q.result; res(c && Date.now() - c.t < CACHE_MS && c.data && c.data.v === DATA_V ? c.data : null); };
+      q.onerror = () => res(null);
+    });
+  } catch { return null; }
+}
+async function writeCache(data) {
+  try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put({ t: Date.now(), data }, 'osm-v3'); } catch { /* ei haittaa */ }
+}
+// Valmiiksi haettu data (tools/fetch-osm.mjs) latautuu samasta osoitteesta ilman Overpassia.
+async function readStatic() {
+  try {
+    const r = await fetch('./data/laajasalo.json', { cache: 'no-cache' });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return d && d.v === DATA_V ? d : null;
+  } catch { return null; }
 }
 
 export async function loadData(setStatus, { forceDemo = false } = {}) {
   if (!forceDemo) {
-    const cached = readCache();
+    const cached = await readCache();
     if (cached) { setStatus('Kartta ladattu välimuistista'); return cached; }
+    const baked = await readStatic();
+    if (baked) { setStatus('Kartta ladattu'); writeCache(baked); return baked; }
     setStatus('Haetaan Laajasalon karttadataa OpenStreetMapista…');
     try {
       const [m, c] = await Promise.all([overpass(mainQuery()), overpass(coastQuery())]);
