@@ -81,3 +81,12 @@ node tools/fetch-osm.mjs   # luo data/laajasalo.json (tarvitsee verkkoyhteyden, 
 ```
 
 Peli lataa `data/laajasalo.json`-tiedoston ensisijaisesti ja käyttää Overpassia vain, jos tiedostoa ei ole.
+
+## Julkaisu GitHub Pagesiin
+
+1. Luo oma (julkinen) repo ja vie `laajasalon-ratsut/`-kansion sisältö repon juureen.
+2. Settings > Pages > Source: **GitHub Actions**.
+3. Työnkulku `.github/workflows/pages.yml` julkaisee sivun ja hakee OSM-datan GitHubin omalta palvelimelta viikoittain (`tools/fetch-osm.mjs`). Jos Overpass rajoittaa pyyntöjä, käytetään repoon tallennettua `data/laajasalo.json`-tiedostoa tai pelaajan selain hakee datan itse ensimmäisellä käynnillä ja välimuistittaa sen.
+4. Kehitystiedostot (`dev/`, `tools/`, `apps-script/`) poistetaan julkaisusta.
+
+Osoite on muotoa `https://<käyttäjä>.github.io/<repo>/`.

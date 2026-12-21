@@ -1,0 +1,43 @@
+# Julkaisee pelin GitHub Pagesiin ja päivittää OSM-datan viikoittain.
+# Käyttöönotto: Settings > Pages > Source: "GitHub Actions".
+name: Julkaise Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * 1'   # maanantaisin
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hae tuore OSM-data (jos tiedosto puuttuu tai ajo on ajastettu)
+        if: github.event_name != 'push' || hashFiles('data/laajasalo.json') == ''
+        run: node tools/fetch-osm.mjs
+        continue-on-error: true   # jos Overpass rajoittaa, käytetään repoon tallennettua dataa
+      - name: Poista kehitystiedostot julkaisusta
+        run: rm -rf dev tools apps-script .github
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
