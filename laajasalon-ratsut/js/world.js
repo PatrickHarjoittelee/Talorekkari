@@ -16,7 +16,40 @@ function mulberry32(a) {
   };
 }
 
-const WALLS = ['#e9d9a6', '#d9a066', '#c9573f', '#eee7da', '#b8c4cc', '#d6c2a0', '#a85d4a', '#cfd8c0', '#e6c3a1'];
+// Pienet talot: punamulta, keltainen, valkoinen, harmaansininen. Kerrostalot: rapatut vaaleat ja tiilen sävyt.
+const WALLS_S = ['#b5533a', '#c25a3c', '#e2c47c', '#efe9dd', '#d7b88a', '#8d9a8a', '#a9bcc4', '#e8d8a8', '#b86a4b', '#f0ebe0'];
+const WALLS_A = ['#e8d9a0', '#d9b58a', '#c98d6b', '#ddd6c8', '#b9b3a8', '#e6cfa0', '#a65d49', '#efe4c6'];
+
+// Yksi kerros = 3 m x 3 m: ikkuna keskellä, reunat tasaista seinää (toistuu seinällä).
+function makeWindowTexture() {
+  const S = 128, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const x = c.getContext('2d');
+  x.fillStyle = '#efefef'; x.fillRect(0, 0, S, S);
+  x.fillStyle = '#d4d4d4'; x.fillRect(32, 98, 64, 5);        // ikkunalauta
+  x.fillStyle = '#ffffff'; x.fillRect(35, 24, 58, 74);       // karmi
+  x.fillStyle = '#3f566d'; x.fillRect(40, 29, 48, 64);       // lasi
+  x.fillStyle = '#6f8aa3'; x.beginPath(); x.moveTo(40, 29); x.lineTo(62, 29); x.lineTo(40, 70); x.fill(); // heijastus
+  x.fillStyle = '#ffffff'; x.fillRect(62, 29, 4, 64); x.fillRect(40, 59, 48, 4); // ristikko
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const hashId = (id) => ((Math.imul((id | 0) + 7919, 2654435761) >>> 0) % 1000) / 1000;
+function plain(g) { // yhdistämistä varten: ei-indeksoitu, uv nollilla
+  const ng = g.index ? g.toNonIndexed() : g;
+  ng.deleteAttribute('uv');
+  ng.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(ng.attributes.position.count * 2), 2));
+  return ng;
+}
+function paint(g, color) {
+  const n = g.attributes.position.count, col = new Float32Array(n * 3), c = new THREE.Color(color);
+  for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
 const ROOFS = ['#4b4f55', '#6a3b32', '#3b4b5a', '#5b5b57', '#7b4a3a'];
 
 function lam(color, layer = 0, extra = {}) {
@@ -86,7 +119,7 @@ const KIND_LAYER = { residential: 1, industrial: 1, commercial: 1, retail: 1, fa
 const PARK_KINDS = new Set(['park', 'garden', 'common', 'village_green', 'recreation_ground', 'nature_reserve', 'grass', 'meadow']);
 
 // Harjakatto pienelle suorakulmaiselle rakennukselle. Palauttaa BufferGeometryn tai null.
-function roofGeo(pts, h, color) {
+function roofGeo(pts, h, color, chimney) {
   if (pts.length > 10) return null;
   const a = Math.abs(area(pts));
   if (a < 20 || a > 420 || h > 13) return null;
@@ -132,7 +165,15 @@ function roofGeo(pts, h, color) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
+  let chim = null;
+  if (chimney) {
+    const cp = hu >= hv ? P(uc + hu * 0.45, 0, vc) : P(uc, 0, vc + hv * 0.45);
+    chim = new THREE.BoxGeometry(0.6, 1.5, 0.6);
+    chim.rotateY(-th);
+    chim.translate(cp[0], h + rh * 0.9, cp[2]);
+    chim = paint(plain(chim), '#8a4a3a');
+  }
+  return { g, chim };
 }
 
 export function buildWorld(scene, data) {
@@ -219,30 +260,65 @@ export function buildWorld(scene, data) {
     if (m) { m.receiveShadow = true; scene.add(m); }
   }
 
-  // ---- Rakennukset ----
+  // ---- Rakennukset: seinät ikkunakuvioineen, harjakatot, savupiiput ----
+  const winTex = makeWindowTexture();
   const geos = [];
   for (const b of data.buildings) {
     try {
-      const shape = new THREE.Shape(b.pts.map(([x, n]) => new THREE.Vector2(x, n)));
-      const g = new THREE.ExtrudeGeometry(shape, { depth: b.h, bevelEnabled: false });
-      g.rotateX(-Math.PI / 2);
-      g.deleteAttribute('uv');
-      const wall = new THREE.Color(WALLS[Math.abs(b.id) % WALLS.length]);
-      const roof = new THREE.Color(ROOFS[Math.abs(b.id * 7) % ROOFS.length]);
-      const col = new Float32Array(g.attributes.position.count * 3);
-      for (const grp of g.groups) {
-        const c = grp.materialIndex === 0 ? roof : wall;
-        for (let i = grp.start; i < grp.start + grp.count; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+      const pts = b.pts.slice();
+      if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
+      if (pts.length < 3) continue;
+      let sa = 0;
+      for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; sa += p[0] * q[1] - q[0] * p[1]; }
+      const ccw = sa > 0, ar = Math.abs(sa) / 2;
+      const small = b.h <= 7.5 && ar < 420;
+      const pal = small ? WALLS_S : WALLS_A;
+      const wallC = new THREE.Color(pal[Math.abs(b.id) % pal.length]).multiplyScalar(0.93 + 0.14 * hashId(b.id));
+      const floors = Math.max(1, Math.round(b.h / 3));
+
+      // seinät: oma uv, ikkunoita ~3 m välein
+      const pos = [], nor = [], uv = [], col = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], q = pts[(i + 1) % pts.length];
+        const dx = q[0] - p[0], dn = q[1] - p[1], len = Math.hypot(dx, dn);
+        if (len < 0.3) continue;
+        const nx = (ccw ? dn : -dn) / len, nz = (ccw ? dx : -dx) / len;
+        const nw = len < 2.2 ? 1 : Math.max(1, Math.round(len / 3.2));
+        const A = [p[0], 0, -p[1]], B = [q[0], 0, -q[1]], C = [q[0], b.h, -q[1]], D = [p[0], b.h, -p[1]];
+        const U = [[0, 0], [nw, 0], [nw, floors], [0, floors]];
+        for (const [i0, i1, i2] of [[0, 1, 2], [0, 2, 3]]) {
+          for (const k of [i0, i1, i2]) {
+            const V = [A, B, C, D][k];
+            pos.push(V[0], V[1], V[2]); nor.push(nx, 0, nz); uv.push(U[k][0], U[k][1]); col.push(wallC.r, wallC.g, wallC.b);
+          }
+        }
       }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      geos.push(g);
-      const rg = roofGeo(b.pts, b.h, ROOFS[Math.abs(b.id * 7) % ROOFS.length]);
-      if (rg) geos.push(rg);
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      wg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      wg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      wg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geos.push(wg);
+
+      // katto
+      const roofColor = ROOFS[Math.abs(b.id * 7) % ROOFS.length];
+      const rg = roofGeo(b.pts, b.h, roofColor, hashId(b.id + 3) > 0.35);
+      if (rg) {
+        geos.push(plain(rg.g));
+        if (rg.chim) geos.push(rg.chim);
+      } else {
+        const shape = new THREE.Shape(pts.map(([x, n]) => new THREE.Vector2(x, n)));
+        const cg = new THREE.ShapeGeometry(shape);
+        cg.translate(0, 0, b.h);
+        cg.rotateX(-Math.PI / 2);
+        geos.push(paint(plain(cg), small ? roofColor : '#7d8186'));
+      }
     } catch { /* ohitetaan */ }
   }
   if (geos.length) {
     const merged = mergeGeometries(geos, false);
-    const mesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: winTex, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(merged, mat);
     mesh.position.y = 0.05;
     mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);

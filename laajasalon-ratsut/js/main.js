@@ -841,13 +841,16 @@ function rebuildHorse() {
   scene.add(horse.group);
 }
 
+let gallopCharge = 0;
 function updatePlayer(dt) {
   const locked = !!menuBuild || big.open;
   const fwd = locked ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) || (touch.y < -0.2 ? -touch.y : touch.y > 0.2 ? -touch.y * 0.4 : 0);
   const steer = locked ? 0 : (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0) || -touch.x;
   const gallop = !locked && (keys.ShiftLeft || keys.ShiftRight || touch.gallop);
   const tired = 0.55 + 0.45 * (S.stats.energy / 100);
-  const base = keys.KeyX ? 3 : gallop ? 15 : 7.5;   // kävely / laukka / ravi
+  // Shift: aloittaa laukalla ja kiihtyy muutamassa sekunnissa kiitolaukaksi
+  gallopCharge = gallop && fwd > 0 ? Math.min(1, gallopCharge + dt / 2.6) : Math.max(0, gallopCharge - dt * 0.8);
+  const base = keys.KeyX ? 3 : gallop ? 12 + 12 * gallopCharge : 7.5;   // kävely / laukka→kiitolaukka / ravi
   const target = fwd > 0 ? fwd * base * tired : fwd * 2.5;
   player.v += (target - player.v) * Math.min(1, dt * (Math.abs(target) > Math.abs(player.v) ? 1.6 : 3));
   if (Math.abs(player.v) < 0.05 && !target) player.v = 0;
@@ -866,7 +869,7 @@ function updatePlayer(dt) {
   // Tilat
   const s = S.stats, sp = Math.abs(player.v);
   s.food -= dt * 0.1; s.water -= dt * (0.13 + sp * 0.008); s.clean -= dt * (0.04 + sp * 0.004);
-  s.energy -= dt * (sp > 9.5 ? 0.6 : sp > 2 ? 0.12 : -0.12);
+  s.energy -= dt * (sp > 15 ? 1.1 : sp > 9.5 ? 0.55 : sp > 2 ? 0.12 : -0.12);
   s.mood -= dt * (0.04 + (Math.min(s.food, s.water, s.clean) < 20 ? 0.12 : 0)) - (sp > 2 ? dt * 0.03 : 0);
   for (const k in s) s[k] = clamp(s[k], 0, 100);
 
@@ -883,7 +886,7 @@ function updateCamera(dt) {
   const cy = 2.6 + Math.sin(camPitch) * d;
   camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 6));
   camera.lookAt(tx, 2.2, tz);
-  const fov = 60 + 9 * clamp((Math.abs(player.v) - 7) / 8, 0, 1);
+  const fov = 60 + 13 * clamp((Math.abs(player.v) - 7) / 17, 0, 1);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   skyDome.position.copy(camera.position);
   if (sunSprite.userData.dir) sunSprite.position.copy(camera.position).addScaledVector(sunSprite.userData.dir, 2500);

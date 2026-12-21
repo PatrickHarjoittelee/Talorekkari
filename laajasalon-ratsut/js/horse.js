@@ -4,17 +4,18 @@ import * as THREE from 'three';
 
 export const gaitOf = (speed) => {
   const sp = Math.abs(speed);
-  return sp < 4.2 ? 'walk' : sp < 9.5 ? 'trot' : 'gallop';
+  return sp < 4.2 ? 'walk' : sp < 9.5 ? 'trot' : sp < 15 ? 'canter' : 'gallop';
 };
-export const GAIT_NAME = { walk: 'Kävely', trot: 'Ravi', gallop: 'Laukka' };
+export const GAIT_NAME = { walk: 'Kävely', trot: 'Ravi', canter: 'Laukka', gallop: 'Kiitolaukka' };
 
 // Jalkojen vaihe-erot (kierrosta) järjestyksessä: etuvasen, etuoikea, takavasen, takaoikea.
 const PHASES = {
   walk: [0.25, 0.75, 0.0, 0.5],      // sivuttaissarja: ei-ilmassa-oloa
   trot: [0, 0.5, 0.5, 0],            // vinopari
-  gallop: [0.45, 0.55, 0.0, 0.1],    // kolmitahtinen/nelitahtinen laukka: takajalat ensin, sitten etujalat
+  canter: [0.33, 0.66, 0.0, 0.33],   // kolmitahtinen laukka: takajalka, diagonaalipari, johtava etujalka
+  gallop: [0.45, 0.55, 0.0, 0.1],    // nelitahtinen kiitolaukka: takajalat ensin, sitten etujalat
 };
-const AMP = { walk: 0.42, trot: 0.72, gallop: 1.0 };
+const AMP = { walk: 0.42, trot: 0.72, canter: 0.86, gallop: 1.05 };
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- Rodut ja merkit ----------
@@ -248,7 +249,7 @@ export function createHorse({ coat = '#8b5a2b', look = DEFAULT_LOOK, mane, rider
   }
 
   let phase = 0;
-  const w = { walk: 0, trot: 1, gallop: 0 };  // sulava siirtymä askellajien välillä
+  const w = { walk: 0, trot: 1, canter: 0, gallop: 0 };  // sulava siirtymä askellajien välillä
   return {
     group: g,
     body,
@@ -256,26 +257,26 @@ export function createHorse({ coat = '#8b5a2b', look = DEFAULT_LOOK, mane, rider
     animate(speed, dt) {
       const sp = Math.abs(speed);
       const target = sp < 0.4 ? 'idle' : gaitOf(speed);
-      for (const k of ['walk', 'trot', 'gallop']) w[k] += ((target === k ? 1 : 0) - w[k]) * Math.min(1, dt * 7);
+      for (const k of ['walk', 'trot', 'canter', 'gallop']) w[k] += ((target === k ? 1 : 0) - w[k]) * Math.min(1, dt * 7);
       const idle = target === 'idle';
-      const omega = idle ? 0 : clamp(5 + sp * 0.72, 5, 16);   // rad/s
+      const omega = idle ? 0 : clamp(4.5 + sp * 0.6, 4.5, 18);   // rad/s
       phase += dt * omega;
 
-      const amp = idle ? 0 : AMP.walk * w.walk + AMP.trot * w.trot + AMP.gallop * w.gallop;
+      const amp = idle ? 0 : AMP.walk * w.walk + AMP.trot * w.trot + AMP.canter * w.canter + AMP.gallop * w.gallop;
       legs.forEach((leg, i) => {
-        const off = (PHASES.walk[i] * w.walk + PHASES.trot[i] * w.trot + PHASES.gallop[i] * w.gallop) * Math.PI * 2;
+        const off = (PHASES.walk[i] * w.walk + PHASES.trot[i] * w.trot + PHASES.canter[i] * w.canter + PHASES.gallop[i] * w.gallop) * Math.PI * 2;
         // Laukassa etujalat ojentuvat eteen ja takajalat työntävät taakse
-        const bias = (leg.front ? 0.28 : -0.18) * w.gallop;
+        const bias = (leg.front ? 0.28 : -0.18) * (w.gallop + 0.55 * w.canter);
         leg.pivot.rotation.x = Math.sin(phase + off) * amp + bias;
         // Polvi taittuu, kun jalka nousee eteenpäin
-        leg.knee.rotation.x = idle ? 0 : Math.max(0, -Math.cos(phase + off)) * (0.35 * w.walk + 0.8 * w.trot + 1.0 * w.gallop) * (leg.front ? 1 : 0.8);
+        leg.knee.rotation.x = idle ? 0 : Math.max(0, -Math.cos(phase + off)) * (0.35 * w.walk + 0.8 * w.trot + 0.95 * w.canter + 1.05 * w.gallop) * (leg.front ? 1 : 0.8);
       });
 
-      const gw = w.gallop, tw = w.trot;
+      const cw = w.canter, tw = w.trot, gw = w.gallop + 0.55 * cw; // gw = yleinen laukan 'venytys' (kaula, häntä, ratsastaja)
       // Keinunta ja ilmassaolovaihe
-      const bounce = idle ? 0 : 0.025 * w.walk * Math.abs(Math.sin(phase)) + 0.1 * tw * Math.abs(Math.sin(phase)) + 0.3 * gw * Math.max(0, Math.sin(phase + 1.1));
+      const bounce = idle ? 0 : 0.025 * w.walk * Math.abs(Math.sin(phase)) + 0.1 * tw * Math.abs(Math.sin(phase)) + (0.3 * w.gallop + 0.2 * cw) * Math.max(0, Math.sin(phase + 1.1));
       body.position.y += (bounce - body.position.y) * Math.min(1, dt * 20);
-      body.rotation.x = idle ? 0 : Math.sin(phase + 0.4) * (0.015 * w.walk + 0.035 * tw + 0.13 * gw);
+      body.rotation.x = idle ? 0 : Math.sin(phase + 0.4) * (0.015 * w.walk + 0.035 * tw + 0.1 * cw + 0.13 * w.gallop);
       body.rotation.z = idle ? 0 : Math.sin(phase * 0.5) * 0.015 * w.walk;
 
       // Kaula, harja, häntä ja ratsastajan asento
