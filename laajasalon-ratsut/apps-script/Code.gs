@@ -62,7 +62,7 @@ function num_(v, lim) { v = Number(v); return isFinite(v) ? Math.max(-lim, Math.
 function alias_(s) {
   // Vain sanalistoista muodostettu alias kelpaa; vapaata tekstiä ei hyväksytä.
   var p = String(s == null ? '' : s).split(' ');
-  return p.length === 3 && ALIAS_ADJ.indexOf(p[0]) >= 0 && ALIAS_ANI.indexOf(p[1]) >= 0 && /^[1-9]\d$/.test(p[2]) ? p.join(' ') : 'Ratsastaja';
+  return p.length === 2 && ALIAS_ADJ.indexOf(p[0]) >= 0 && ALIAS_ANI.indexOf(p[1]) >= 0 ? p.join(' ') : 'Ratsastaja';
 }
 
 function newCode_(players) {
