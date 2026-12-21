@@ -2,7 +2,7 @@
   "name": "loopiraturi",
   "version": "1.0.0",
   "private": true,
-  "description": "Loopiraturi: looper, drum machine and mic loop tracks as an Android app",
+  "description": "Loop Rituals: looper, drum machine and mic loop tracks as an Android app",
   "scripts": {
     "android:add": "cap add android",
     "android:sync": "cap sync android"

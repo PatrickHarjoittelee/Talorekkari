@@ -1,6 +1,6 @@
 {
-  "appId": "fi.loopiraturi.app",
-  "appName": "Loopiraturi",
+  "appId": "fi.looprituals.app",
+  "appName": "Loop Rituals",
   "webDir": "www",
   "backgroundColor": "#0a2325",
   "server": {

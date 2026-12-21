@@ -1,4 +1,4 @@
-# Loopiraturi
+# Loop Rituals
 
 Looper, rumpukone ja mikrofonilla nauhoitettavat silmukkaraidat. Sama sivu toimii selaimessa ja
 Android-sovelluksena (Capacitor). Mikrofoni toimii vasta sovelluksessa.
@@ -11,8 +11,8 @@ Android-sovelluksena (Capacitor). Mikrofoni toimii vasta sovelluksessa.
 
 ## APK:n lataus
 
-1. Avaa GitHubissa **Actions** ja valitse työnkulku **Loopiraturi – Android APK**.
-2. Valitse onnistunut ajo ja lataa sivun alaosan **Artifacts**-kohdasta `loopiraturi-debug-apk`.
+1. Avaa GitHubissa **Actions** ja valitse työnkulku **Loop Rituals – Android APK**.
+2. Valitse onnistunut ajo ja lataa sivun alaosan **Artifacts**-kohdasta `loop-rituals-debug-apk`.
 3. Pura zip ja siirrä `app-debug.apk` puhelimeen. Salli asennus tuntemattomista lähteistä ja asenna.
 4. Sovellus pyytää mikrofonin luvan ensimmäisellä nauhoituksella.
 

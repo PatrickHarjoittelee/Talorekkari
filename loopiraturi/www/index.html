@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Loopiraturi</title>
+<title>Loop Rituals</title>
 <style>
 @font-face{font-family:'Big Shoulders Display';font-weight:800;font-style:normal;font-display:swap;src:url(fonts/big-shoulders-display-latin-800-normal.woff2) format('woff2')}
 @font-face{font-family:'Big Shoulders Display';font-weight:900;font-style:normal;font-display:swap;src:url(fonts/big-shoulders-display-latin-900-normal.woff2) format('woff2')}
@@ -190,7 +190,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 <main class="unit" id="app">
   <header class="top">
     <div class="brand">
-      <h1>Loopiraturi</h1>
+      <h1>Loop Rituals</h1>
       <p>Looper, rumpukone ja neljä silmukkaraitaa</p>
     </div>
     <div class="pos" aria-label="Sijainti silmukassa">
@@ -822,7 +822,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         'Nauhoitus raidalle M' + (i + 1) + '. Paina Lopeta, kun olet valmis.');
       syncMic(i);
     }).catch(function () {
-      say('Mikrofoni ei ole käytettävissä. Salli mikrofoni laitteen asetuksista: Asetukset, Sovellukset, Loopiraturi, Luvat.');
+      say('Mikrofoni ei ole käytettävissä. Salli mikrofoni laitteen asetuksista: Asetukset, Sovellukset, Loop Rituals, Luvat.');
     });
   }
 
@@ -1033,7 +1033,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         done();
       }, (0.8 + 5 * 0.6 + 0.8) * 1000);
     }).catch(function () {
-      say('Mikrofoni ei ole käytettävissä. Salli mikrofoni laitteen asetuksista: Asetukset, Sovellukset, Loopiraturi, Luvat.');
+      say('Mikrofoni ei ole käytettävissä. Salli mikrofoni laitteen asetuksista: Asetukset, Sovellukset, Loop Rituals, Luvat.');
       done();
     });
   }
@@ -1491,7 +1491,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       return blobToBase64(blob).then(function (b64) {
         return P.Filesystem.writeFile({ path: name, data: b64, directory: 'CACHE' });
       }).then(function (r) {
-        return P.Share.share({ title: name, text: 'Tehty Loopiraturilla', url: r.uri, dialogTitle: 'Jaa' });
+        return P.Share.share({ title: name, text: 'Tehty Loop Rituals -sovelluksella', url: r.uri, dialogTitle: 'Jaa' });
       }).then(function () { return 'shared'; });
     }
     var dlp = (window.claude && window.claude.use) ? withTimeout(window.claude.use('downloads'), 4000) : Promise.resolve(null);
@@ -1507,7 +1507,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     });
   }
   function fileBase() {
-    var n = ((proj && proj.name) || 'loopiraturi').toLowerCase().replace(/[^a-z0-9äöå]+/g, '-').replace(/^-+|-+$/g, '') || 'loopiraturi';
+    var n = ((proj && proj.name) || 'loop-rituals').toLowerCase().replace(/[^a-z0-9äöå]+/g, '-').replace(/^-+|-+$/g, '') || 'loop-rituals';
     var d = new Date();
     return n + '-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes());
   }
