@@ -5,6 +5,7 @@ Android-sovelluksena (Capacitor). Mikrofoni toimii vasta sovelluksessa.
 
 - `www/index.html` on koko sovellus yhdessä tiedostossa, fontit ovat `www/fonts/`-kansiossa (toimii ilman verkkoa).
 - `capacitor.config.json` määrittää sovelluksen nimen ja tunnuksen.
+- `www/lib/lame.min.js` on MP3-kooderi (lamejs 1.2.1, LGPL). Jakaminen käyttää Capacitorin Filesystem- ja Share-liitännäisiä.
 - `patch-android.sh` lisää luodun Android-projektin manifestiin mikrofonin luvat sekä kuvakkeen ja käynnistyskuvan.
 - `icons/` sisältää sovelluksen kuvakkeen: `icon.svg` on lähdekuva, `icon-512.png` esikatselu ja `res/` valmiiksi renderöidyt Android-kuvakkeet.
 

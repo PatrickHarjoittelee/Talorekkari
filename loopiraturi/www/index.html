@@ -147,6 +147,21 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .lat-row{display:flex;align-items:center;gap:12px}
 .lat-row input{flex:1;min-width:0}
 .hint{margin:4px 0 0;color:var(--muted);font-size:13px;max-width:60ch}
+.proj-row{display:flex;gap:8px}
+.txt{flex:1;min-width:0;background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px;font-weight:600}
+.tbtn.solid{background:var(--accent);border-color:var(--accent);color:#2a1d00}
+.tbtn.big{height:44px;font-size:15px;padding:0 16px}
+.proj-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.proj-list li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;background:var(--inset);padding:3px}
+.proj-list li.cur{border-color:var(--accent)}
+.proj-list li.empty{padding:10px;color:var(--muted);font-size:14px}
+.proj-list .pname{flex:1;min-width:0;text-align:left;background:transparent;border:0;padding:8px;font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proj-list .pdate{color:var(--muted);font-family:var(--font-mono);font-size:12px;white-space:nowrap}
+.proj-list .pdel{flex:none;width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:18px;line-height:1;padding:0;color:var(--muted)}
+.exp{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.exp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.exp-row select{background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:9px 8px;font-size:14px;font-weight:600;min-width:0}
+.exp-row .tbtn{flex:1 1 140px}
 .madd{width:100%;height:44px;margin-top:8px;border-style:dashed;font-size:15px}
 .mbtn.clr{flex:none;width:46px;padding:0}
 
@@ -206,6 +221,13 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <div><span class="lab">Klik</span><div class="seg" id="seg-click"></div></div>
     </div>
     <div class="latbox">
+      <div class="lat-top"><span class="lab">Kaiku</span><output id="rev-val" for="rev">20 %</output></div>
+      <div class="lat-row">
+        <input type="range" id="rev" min="0" max="100" step="1" value="20" aria-label="Kaiun määrä">
+        <div class="seg" id="seg-rev"></div>
+      </div>
+    </div>
+    <div class="latbox">
       <div class="lat-top"><span class="lab">Mikin viivekorjaus</span><output id="lat-val" for="lat">0 ms</output></div>
       <div class="lat-row">
         <input type="range" id="lat" min="-200" max="300" step="5" value="0" aria-label="Mikin viivekorjaus millisekunteina">
@@ -216,6 +238,30 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   </section>
 
   <p class="status" id="status" role="status"></p>
+
+  <section class="panel" aria-label="Projekti">
+    <div class="head"><h2>Projekti</h2>
+      <div class="tools">
+        <button class="tbtn" id="proj-new" type="button">Uusi</button>
+        <button class="tbtn" id="proj-open" type="button" aria-expanded="false" aria-controls="proj-list">Avaa</button>
+      </div>
+    </div>
+    <div class="proj-row">
+      <input class="txt" id="proj-name" type="text" maxlength="40" placeholder="Projektin nimi" aria-label="Projektin nimi" autocomplete="off">
+      <button class="tbtn solid" id="proj-save" type="button">Tallenna</button>
+    </div>
+    <p class="hint" id="proj-state">Tallennus on käynnistymässä…</p>
+    <ul class="proj-list" id="proj-list" hidden></ul>
+    <div class="exp">
+      <span class="lab">Vie ja jaa</span>
+      <div class="exp-row">
+        <select id="exp-fmt" aria-label="Tiedostomuoto"><option value="mp3">MP3, pieni</option><option value="wav">WAV, häviötön</option></select>
+        <select id="exp-reps" aria-label="Kuinka monta kierrosta viedään"><option value="1">1 kierros</option><option value="2">2 kierrosta</option><option value="4" selected>4 kierrosta</option><option value="8">8 kierrosta</option></select>
+        <button class="tbtn solid big" id="exp-go" type="button">Vie ja jaa</button>
+      </div>
+      <p class="hint">Vienti yhdistää rumpukoneen, soitinraidat ja soivat mikkiraidat yhdeksi tiedostoksi. Puhelimessa jakovalikosta valitaan esimerkiksi WhatsApp tai Facebook. Instagram, YouTube ja TikTok tarvitsevat videon, ja se tulee seuraavassa vaiheessa.</p>
+    </div>
+  </section>
 
   <section class="panel" aria-label="Rumpukone">
     <div class="head"><h2>Rumpukone</h2>
@@ -258,6 +304,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   </footer>
 </main>
 
+<script src="lib/lame.min.js"></script>
 <script>
 (function () {
   'use strict';
@@ -301,7 +348,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function defaults() {
     return {
-      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0,
+      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room',
       scale: 'mollipent', root: 0, oct: 2,
       drums: [row([0, 6, 10]), row([4, 12]), row([0, 2, 4, 6, 8, 10, 12, 14]), row([12])],
       tracks: [
@@ -321,6 +368,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     if (s.quant === 0 || s.quant === 1 || s.quant === 2) d.quant = s.quant;
     d.click = !!s.click;
     if (typeof s.micSync === 'boolean') d.micSync = s.micSync;
+    if (isNum(s.reverb)) d.reverb = clamp(s.reverb, 0, 1);
+    if (s.reverbSize === 'room' || s.reverbSize === 'hall') d.reverbSize = s.reverbSize;
     if (isNum(s.micLatMs)) d.micLatMs = clamp(Math.round(s.micLatMs), -200, 300);
     if (SCALES[s.scale]) d.scale = s.scale;
     if (isNum(s.root)) d.root = clamp(Math.round(s.root), 0, 11);
@@ -339,6 +388,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         };
       });
     }
+    d.mics = Array.isArray(s.mics) ? s.mics.slice(0, 8).map(function (m) {
+      m = m || {};
+      return { hidden: !!m.hidden, vol: isNum(m.vol) ? clamp(m.vol, 0, 1) : 0.9, want: !!m.want };
+    }) : null;
     return d;
   }
   function loadLocal() {
@@ -351,10 +404,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   var passSnap = false;
   var skip = new Set();
 
-  function serialize() { return JSON.parse(JSON.stringify(state)); }
+  function serialize() {
+    var o = JSON.parse(JSON.stringify(state));
+    o.mics = mics.map(function (m) { return { hidden: !!m.hidden, vol: m.vol, want: !!(m.want || m.playing) }; });
+    return o;
+  }
   var saveT = 0;
   function persist() {
     dirty = true;
+    touchProject();
     clearTimeout(saveT);
     saveT = setTimeout(function () { try { localStorage.setItem(STORE, JSON.stringify(serialize())); } catch (e) { /* storage unavailable */ } }, 250);
   }
@@ -365,16 +423,37 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   var ctx = null, master, killBus, drumOut, clickOut, noiseBuf;
   var trackOut = [null, null, null, null];
 
+  var reverbWet = null, reverbConv = null;
+  var REV_SIZES = { room: { sec: 1.3, decay: 3 }, hall: { sec: 2.8, decay: 2.2 } };
+  function makeImpulse(c, size) {
+    var cfg = REV_SIZES[size] || REV_SIZES.room, sr = c.sampleRate, len = Math.floor(cfg.sec * sr), b = c.createBuffer(2, len, sr);
+    for (var ch = 0; ch < 2; ch++) {
+      var d = b.getChannelData(ch);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, cfg.decay);
+    }
+    return b;
+  }
+  // Master bus: dry signal and a reverb send, both through a gentle compressor.
+  function makeMaster(c, live) {
+    var m = c.createGain(); m.gain.value = 0.85;
+    var comp = c.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+    var conv = c.createConvolver(); conv.buffer = makeImpulse(c, state.reverbSize);
+    var wet = c.createGain(); wet.gain.value = state.reverb * 0.7;
+    m.connect(comp); m.connect(conv); conv.connect(wet); wet.connect(comp); comp.connect(c.destination);
+    if (live) { reverbConv = conv; reverbWet = wet; }
+    return m;
+  }
+  function syncReverb() {
+    $('#rev').value = Math.round(state.reverb * 100);
+    $('#rev-val').textContent = Math.round(state.reverb * 100) + ' %';
+    if (reverbWet && ctx) reverbWet.gain.setTargetAtTime(state.reverb * 0.7, ctx.currentTime, 0.03);
+  }
   function ensureAudio() {
     if (!ctx) {
       var AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC({ latencyHint: 'interactive' });
-      master = ctx.createGain();
-      master.gain.value = 0.85;
-      var comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 4;
-      comp.attack.value = 0.004; comp.release.value = 0.2;
-      master.connect(comp); comp.connect(ctx.destination);
+      master = makeMaster(ctx, true);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       var ch = noiseBuf.getChannelData(0);
       for (var i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
@@ -651,6 +730,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     }).then(function (buf) {
       snap();
       sample = { buf: buf, peaks: computePeaks(buf, 600), name: file.name };
+      markAudio('s');
       syncLane(3);
       persist();
       say('Raita D: ' + file.name + ', ' + buf.duration.toFixed(1) + ' s. Se alkaa silmukan alusta.');
@@ -774,6 +854,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     var fade = Math.min(256, Math.floor(r.n / 4));
     for (var k = 0; k < fade; k++) { var g = k / fade; ch[k] *= g; ch[r.n - 1 - k] *= g; }
     m.buf = buf; m.peaks = computePeaks(buf, 600); m.raw = null; m.offset = 0; m.sync = false; m.bars = 0;
+    markAudio('m' + i);
     micPlay(i);
     say('Raita M' + (i + 1) + ' silmukoi nyt, ' + buf.duration.toFixed(1) + ' s.');
     syncMic(i);
@@ -781,7 +862,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 
   // Cut the loop out of the raw capture using the current latency correction.
   function micRender(i) {
-    var m = mics[i], q = m.raw, sr = ctx.sampleRate, L = q.L;
+    var m = mics[i], q = m.raw, sr = q.sr || ctx.sampleRate, L = q.L;
     var s0 = Math.round((q.startAt - q.capT0 + latSec()) * sr);
     var buf = ctx.createBuffer(1, L, sr), ch = buf.getChannelData(0), raw = q.data;
     for (var k = 0; k < L; k++) { var idx = s0 + k; ch[k] = (idx >= 0 && idx < raw.length) ? raw[idx] : 0; }
@@ -810,10 +891,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     var N = Math.max(1, Math.round((endT - r.startAt) / bd));
     if (r.capT0 === null || r.n < sr * 0.25) { say('Nauhoitus jäi liian lyhyeksi.'); syncMic(i); return; }
     var L = Math.round(N * bd * sr);
-    m.raw = { data: concatChunks(r.chunks, r.n), startAt: r.startAt, capT0: r.capT0, L: L };
+    m.raw = { data: concatChunks(r.chunks, r.n), startAt: r.startAt, capT0: r.capT0, L: L, sr: sr };
     micRender(i);
     m.offset = 0;
     m.sync = true; m.bars = N; m.recBpm = r.bpm; m.phase = ((r.startBar % N) + N) % N;
+    markAudio('m' + i);
     micPlay(i);
     say('Raita M' + (i + 1) + ': ' + (N === 1 ? '1 tahti' : N + ' tahtia') + ', soi rumpukoneen tahdissa.');
     syncMic(i);
@@ -863,6 +945,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     micAbort(i); micPause(i);
     var m = mics[i];
     m.buf = null; m.peaks = null; m.raw = null; m.offset = 0; m.sync = false; m.bars = 0; m.want = false;
+    markAudio('m' + i);
     syncMic(i);
     say('Nauhoitus poistettu raidalta M' + (i + 1) + '.');
   }
@@ -973,6 +1056,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
 
   function buildMics() {
+    micCv.forEach(function (cv) { if (cv) ro.unobserve(cv); });
     $('#mics').innerHTML = '';
     mics.forEach(function (m, i) { buildMic(i); });
     syncAdd();
@@ -1015,11 +1099,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         $('.v', el).addEventListener('input', function (e) {
           mics[i].vol = +e.target.value;
           if (mics[i].gain) mics[i].gain.gain.value = mics[i].vol;
+          touchProject();
         });
         $('.rec', el).addEventListener('click', function () { if (mics[i].rec) micStop(i); else micStart(i); });
         $('.mplay', el).addEventListener('click', function () { micToggle(i); });
         $('.clr', el).addEventListener('click', function () { micClear(i); });
         $('.mclose', el).addEventListener('click', function () { micClose(i); });
+        $('.v', el).value = mics[i].vol;
+        el.hidden = !!mics[i].hidden;
         syncMic(i);
       })(i);
     }
@@ -1045,6 +1132,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>';
     cb.disabled = !m.buf && !recording;
     dirty = true;
+    touchProject();
   }
   function drawMic(i) {
     var cv = micCv[i]; if (!cv || !cv._w) return;
@@ -1097,6 +1185,358 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       g.fillStyle = C.grid; g.fillRect(0, mid, w, 1);
       tm.textContent = 'Ei nauhoitusta';
     }
+  }
+
+  /* ---------- projects (IndexedDB) ---------- */
+  var CUR = 'loopiraturi.current';
+  var proj = null, projT = 0, projLoading = false, audioDirty = {}, dbp = null;
+
+  function openDb() {
+    if (dbp) return dbp;
+    dbp = new Promise(function (res, rej) {
+      try {
+        var rq = indexedDB.open('loopiraturi', 1);
+        rq.onupgradeneeded = function () {
+          rq.result.createObjectStore('projects', { keyPath: 'id' });
+          rq.result.createObjectStore('audio');
+        };
+        rq.onsuccess = function () { res(rq.result); };
+        rq.onerror = function () { rej(rq.error); };
+      } catch (e) { rej(e); }
+    });
+    return dbp;
+  }
+  function idbReq(store, mode, fn) {
+    return openDb().then(function (d) {
+      return new Promise(function (res, rej) {
+        var tx = d.transaction(store, mode), rq = fn(tx.objectStore(store));
+        tx.oncomplete = function () { res(rq ? rq.result : undefined); };
+        tx.onerror = tx.onabort = function () { rej(tx.error); };
+      });
+    });
+  }
+  function projRange(id) { return IDBKeyRange.bound(id + '/', id + '/\uffff'); }
+  function genId() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function setProjState(t) { var e = $('#proj-state'); if (e) e.textContent = t; }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtDate(t) { var d = new Date(t); return d.getDate() + '.' + (d.getMonth() + 1) + '. ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+
+  function touchProject() {
+    if (!proj || projLoading) return;
+    setProjState('Muutoksia, tallennetaan hetken kuluttua…');
+    clearTimeout(projT);
+    projT = setTimeout(saveProject, 1500);
+  }
+  function markAudio(k) { audioDirty[k] = true; touchProject(); }
+
+  function audioRecordFor(k) {
+    if (k === 's') {
+      if (!sample) return null;
+      return { k: 's', name: sample.name, sr: sample.buf.sampleRate, data: sample.buf.getChannelData(0).slice() };
+    }
+    var m = mics[+k.slice(1)];
+    if (!m || !m.buf || m.hidden) return null;
+    if (m.sync && m.raw) return { k: k, kind: 'sync', bars: m.bars, phase: m.phase, recBpm: m.recBpm, raw: m.raw };
+    return { k: k, kind: 'free', sr: m.buf.sampleRate, data: m.buf.getChannelData(0).slice() };
+  }
+  function saveProject() {
+    if (!proj) return Promise.resolve();
+    clearTimeout(projT);
+    var id = proj.id, keys = Object.keys(audioDirty);
+    audioDirty = {};
+    var rec = { id: id, name: proj.name, savedAt: Date.now(), state: serialize() };
+    var ops = [idbReq('projects', 'readwrite', function (st) { return st.put(rec); })];
+    keys.forEach(function (k) {
+      var a = audioRecordFor(k);
+      ops.push(idbReq('audio', 'readwrite', function (st) { return a ? st.put(a, id + '/' + k) : st.delete(id + '/' + k); }));
+    });
+    return Promise.all(ops).then(function () {
+      try { localStorage.setItem(CUR, id); } catch (e) { /* ignore */ }
+      setProjState('Tallennettu ' + fmtDate(rec.savedAt) + '.');
+      if (!$('#proj-list').hidden) renderProjects();
+    }).catch(function () {
+      keys.forEach(function (k) { audioDirty[k] = true; });
+      setProjState('Tallennus ei onnistunut. Selain estää tallennuksen tai tila loppui.');
+    });
+  }
+
+  function renderProjects() {
+    var ul = $('#proj-list');
+    return idbReq('projects', 'readonly', function (st) { return st.getAll(); }).then(function (list) {
+      list.sort(function (a, b) { return b.savedAt - a.savedAt; });
+      ul.innerHTML = '';
+      if (!list.length) {
+        var e = document.createElement('li'); e.className = 'empty'; e.textContent = 'Ei tallennettuja projekteja.'; ul.appendChild(e);
+        return;
+      }
+      list.forEach(function (p) {
+        var li = document.createElement('li');
+        var open = document.createElement('button'); open.type = 'button'; open.className = 'pname'; open.textContent = p.name || 'Nimetön';
+        var when = document.createElement('span'); when.className = 'pdate'; when.textContent = fmtDate(p.savedAt);
+        var del = document.createElement('button'); del.type = 'button'; del.className = 'pdel'; del.innerHTML = '&times;';
+        del.setAttribute('aria-label', 'Poista projekti ' + (p.name || 'Nimetön'));
+        if (proj && p.id === proj.id) li.classList.add('cur');
+        open.addEventListener('click', function () { openProject(p.id); });
+        del.addEventListener('click', function () { deleteProject(p.id); });
+        li.appendChild(open); li.appendChild(when); li.appendChild(del); ul.appendChild(li);
+      });
+    }).catch(function () {
+      ul.innerHTML = '';
+      var e = document.createElement('li'); e.className = 'empty'; e.textContent = 'Projekteja ei voi lukea tässä näkymässä.'; ul.appendChild(e);
+    });
+  }
+
+  function applyMicMeta(list) {
+    var n = Math.max(3, list ? list.length : 0);
+    while (mics.length < n) mics.push(newMic());
+    mics.forEach(function (m, i) {
+      var l = list && list[i];
+      m.hidden = !!(l && l.hidden); m.vol = l ? l.vol : 0.9; m.want = !!(l && l.want);
+    });
+  }
+  function resetSession() {
+    stopTransport();
+    mics.forEach(function (m, i) { micAbort(i); micPause(i); });
+    mics.length = 0;
+    sample = null; hist = []; armed = -1; active = 0; passSnap = false; skip.clear();
+  }
+  function applyAll() {
+    applyMicMeta(state.mics);
+    buildMics(); syncDrums(); syncBpm(); syncLat(); syncReverb(); syncPadUI(); syncAllLanes(); syncUndo(); syncPlay();
+    syncers.forEach(function (f) { f(); });
+    dirty = true;
+  }
+  function loadAudioRecord(a) {
+    var buf;
+    if (a.k === 's') {
+      buf = ctx.createBuffer(1, a.data.length, a.sr); buf.getChannelData(0).set(a.data);
+      sample = { buf: buf, peaks: computePeaks(buf, 600), name: a.name };
+      syncLane(3);
+      return;
+    }
+    var i = +a.k.slice(1), m = mics[i];
+    if (!m) return;
+    m.offset = 0;
+    if (a.kind === 'sync') {
+      m.raw = a.raw; m.sync = true; m.bars = a.bars; m.phase = a.phase; m.recBpm = a.recBpm;
+      micRender(i);
+    } else {
+      buf = ctx.createBuffer(1, a.data.length, a.sr); buf.getChannelData(0).set(a.data);
+      m.buf = buf; m.peaks = computePeaks(buf, 600); m.raw = null; m.sync = false; m.bars = 0;
+    }
+    syncMic(i);
+  }
+  function openProject(id) {
+    return Promise.all([
+      idbReq('projects', 'readonly', function (st) { return st.get(id); }),
+      idbReq('audio', 'readonly', function (st) { return st.getAll(projRange(id)); })
+    ]).then(function (r) {
+      var rec = r[0], audio = r[1] || [];
+      if (!rec) throw new Error('missing');
+      projLoading = true;
+      resetSession();
+      state = sanitize(rec.state);
+      proj = { id: rec.id, name: rec.name };
+      ensureAudio();
+      applyAll();
+      audio.forEach(loadAudioRecord);
+      $('#proj-name').value = proj.name;
+      projLoading = false;
+      try { localStorage.setItem(CUR, id); } catch (e) { /* ignore */ }
+      setProjState('Avattu: ' + proj.name + '.');
+      say('Projekti avattu: ' + proj.name + '.');
+      if (!$('#proj-list').hidden) renderProjects();
+    }).catch(function () { projLoading = false; say('Projektia ei voitu avata.'); });
+  }
+  function newProject() {
+    var go = proj ? saveProject() : Promise.resolve();
+    return go.then(function () {
+      projLoading = true;
+      resetSession();
+      state = sanitize(null);
+      state.tracks.forEach(function (t) { t.events = []; });
+      proj = { id: genId(), name: 'Uusi projekti' };
+      ensureAudio();
+      applyAll();
+      $('#proj-name').value = proj.name;
+      projLoading = false;
+      try { localStorage.setItem(CUR, proj.id); } catch (e) { /* ignore */ }
+      touchProject();
+      say('Uusi projekti.');
+    });
+  }
+  function deleteProject(id) {
+    var isCur = proj && proj.id === id;
+    return Promise.all([
+      idbReq('projects', 'readwrite', function (st) { return st.delete(id); }),
+      idbReq('audio', 'readwrite', function (st) { return st.delete(projRange(id)); })
+    ]).then(function () {
+      if (isCur) { proj = null; return newProject(); }
+    }).then(renderProjects).catch(function () { say('Projektia ei voitu poistaa.'); });
+  }
+  function freshProject() {
+    proj = { id: genId(), name: 'Ensimmäinen projekti' };
+    $('#proj-name').value = proj.name;
+    touchProject();
+  }
+  function initProjects() {
+    var cur = null;
+    try { cur = localStorage.getItem(CUR); } catch (e) { /* ignore */ }
+    if (!cur) { freshProject(); return; }
+    openProject(cur).then(function () { if (!proj) freshProject(); });
+  }
+
+  /* ---------- export ---------- */
+  function encodeWav(buf) {
+    var nc = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate, bytes = 44 + n * nc * 2;
+    var dv = new DataView(new ArrayBuffer(bytes));
+    function str(o, t) { for (var i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); }
+    str(0, 'RIFF'); dv.setUint32(4, bytes - 8, true); str(8, 'WAVE'); str(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, nc, true);
+    dv.setUint32(24, sr, true); dv.setUint32(28, sr * nc * 2, true); dv.setUint16(32, nc * 2, true); dv.setUint16(34, 16, true);
+    str(36, 'data'); dv.setUint32(40, n * nc * 2, true);
+    var chs = [], c, i, o = 44;
+    for (c = 0; c < nc; c++) chs.push(buf.getChannelData(c));
+    for (i = 0; i < n; i++) {
+      for (c = 0; c < nc; c++) {
+        var v = Math.max(-1, Math.min(1, chs[c][i]));
+        dv.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2;
+      }
+    }
+    return new Blob([dv], { type: 'audio/wav' });
+  }
+  function toInt16(f) {
+    var o = new Int16Array(f.length);
+    for (var i = 0; i < f.length; i++) { var v = Math.max(-1, Math.min(1, f[i])); o[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    return o;
+  }
+  function encodeMp3(buf) {
+    var enc = new lamejs.Mp3Encoder(2, buf.sampleRate, 160);
+    var L = toInt16(buf.getChannelData(0)), R = toInt16(buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0)), parts = [], n = L.length;
+    for (var i = 0; i < n; i += 1152) {
+      var mp = enc.encodeBuffer(L.subarray(i, i + 1152), R.subarray(i, i + 1152));
+      if (mp.length) parts.push(new Uint8Array(mp));
+    }
+    var end = enc.flush();
+    if (end.length) parts.push(new Uint8Array(end));
+    return new Blob(parts, { type: 'audio/mpeg' });
+  }
+
+  // Renders drums, synth lanes, sample lane and playing mic loops into one stereo buffer, offline and faster than real time.
+  function renderMix(reps) {
+    var sr = 44100, T = total(), sd = stepDur(), steps = reps * T, dur = steps * sd + 1.5 + (state.reverb > 0.01 ? REV_SIZES[state.reverbSize].sec : 0), i;
+    var off = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
+    var keep = { ctx: ctx, master: master, killBus: killBus, drumOut: drumOut, clickOut: clickOut, noiseBuf: noiseBuf,
+      trackOut: trackOut.slice(), skip: skip, click: state.click };
+    var rendering;
+    try {
+      ctx = off;
+      master = makeMaster(off, false);
+      noiseBuf = off.createBuffer(1, sr, sr);
+      var ch = noiseBuf.getChannelData(0);
+      for (i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      killBus = off.createGain(); killBus.connect(master);
+      drumOut = off.createGain(); drumOut.gain.value = 0.9; drumOut.connect(killBus);
+      clickOut = off.createGain(); clickOut.connect(killBus);
+      for (i = 0; i < 4; i++) {
+        trackOut[i] = off.createGain();
+        trackOut[i].gain.value = state.tracks[i].mute ? 0 : state.tracks[i].vol;
+        trackOut[i].connect(killBus);
+      }
+      skip = new Set(); state.click = false;
+      for (var s = 0; s < steps; s++) scheduleStep(s % T, s * sd);
+      var end = steps * sd + 1.2;
+      mics.forEach(function (m) {
+        if (!m.buf || m.hidden || !(m.playing || m.want)) return;
+        var g = off.createGain(); g.gain.value = m.vol; g.connect(master);
+        var src = off.createBufferSource(), rate = 1, o = 0;
+        src.buffer = m.buf; src.loop = true;
+        if (m.sync) { rate = state.bpm / m.recBpm; o = ((((0 - m.phase) % m.bars) + m.bars) % m.bars) * barDur(m.recBpm); }
+        src.playbackRate.value = rate;
+        src.connect(g); src.start(0, o); src.stop(end);
+      });
+      rendering = off.startRendering();
+    } finally {
+      ctx = keep.ctx; master = keep.master; killBus = keep.killBus; drumOut = keep.drumOut; clickOut = keep.clickOut;
+      noiseBuf = keep.noiseBuf; skip = keep.skip; state.click = keep.click;
+      for (i = 0; i < 4; i++) trackOut[i] = keep.trackOut[i];
+    }
+    return rendering.then(function (buf) {
+      var pk = 0, c, k;
+      for (c = 0; c < buf.numberOfChannels; c++) {
+        var d = buf.getChannelData(c);
+        for (k = 0; k < d.length; k++) { var v = Math.abs(d[k]); if (v > pk) pk = v; }
+      }
+      if (pk > 0) {
+        var gain = 0.89 / pk;
+        for (c = 0; c < buf.numberOfChannels; c++) { var dd = buf.getChannelData(c); for (k = 0; k < dd.length; k++) dd[k] *= gain; }
+      }
+      return buf;
+    });
+  }
+
+  function blobToBase64(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(String(fr.result).split(',')[1]); };
+      fr.onerror = function () { rej(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (r) { setTimeout(function () { r(null); }, ms); })]); }
+  // Android app: share sheet through Capacitor. Artifact: downloads capability. Other browsers: Web Share or a plain download.
+  function deliver(blob, name) {
+    var cap = window.Capacitor, P = cap && cap.Plugins;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform() && P && P.Filesystem && P.Share) {
+      return blobToBase64(blob).then(function (b64) {
+        return P.Filesystem.writeFile({ path: name, data: b64, directory: 'CACHE' });
+      }).then(function (r) {
+        return P.Share.share({ title: name, text: 'Tehty Loopiraturilla', url: r.uri, dialogTitle: 'Jaa' });
+      }).then(function () { return 'shared'; });
+    }
+    var dlp = (window.claude && window.claude.use) ? withTimeout(window.claude.use('downloads'), 4000) : Promise.resolve(null);
+    return dlp.then(function (dl) {
+      if (dl) return dl.save({ filename: name, data: blob }).then(function () { return 'saved'; });
+      var file = new File([blob], name, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: name }).then(function () { return 'shared'; });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      return 'downloaded';
+    });
+  }
+  function fileBase() {
+    var n = ((proj && proj.name) || 'loopiraturi').toLowerCase().replace(/[^a-z0-9äöå]+/g, '-').replace(/^-+|-+$/g, '') || 'loopiraturi';
+    var d = new Date();
+    return n + '-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes());
+  }
+  var exporting = false;
+  function exportMix() {
+    if (exporting) return;
+    var fmt = $('#exp-fmt').value, reps = +$('#exp-reps').value;
+    var audible = state.tracks.slice(0, 3).some(function (t) { return !t.mute && t.events.length; }) ||
+      state.drums.some(function (r) { return r.indexOf(1) >= 0; }) ||
+      (sample && !state.tracks[3].mute) ||
+      mics.some(function (m) { return m.buf && !m.hidden && (m.playing || m.want); });
+    if (!audible) { say('Ei mitään vietävää. Lisää rumpukuvio tai nauhoita raita.'); return; }
+    if (fmt === 'mp3' && typeof lamejs === 'undefined') { say('MP3-kooderi ei latautunut. Valitse WAV tai yritä uudelleen verkossa.'); return; }
+    exporting = true; $('#exp-go').disabled = true;
+    ensureAudio();
+    say('Yhdistetään raitoja…');
+    renderMix(reps).then(function (buf) {
+      say('Koodataan ' + fmt.toUpperCase() + '…');
+      return new Promise(function (r) { setTimeout(r, 30); }).then(function () { return fmt === 'mp3' ? encodeMp3(buf) : encodeWav(buf); });
+    }).then(function (blob) {
+      return deliver(blob, fileBase() + '.' + fmt).then(function (how) {
+        say(how === 'shared' ? 'Jakovalikko avattu.' : (how === 'saved' ? 'Tiedosto tallennettu.' : 'Tiedosto ladattu.'));
+      });
+    }).catch(function (err) {
+      var msg = String((err && (err.message || err.code)) || '');
+      if (/cancel|abort|declined/i.test(msg)) say('Jako peruttu.');
+      else if (/rejected_extension/.test(msg)) say('Tätä tiedostomuotoa ei voi tallentaa tässä näkymässä. Valitse MP3.');
+      else say('Vienti ei onnistunut. ' + msg);
+    }).then(function () { exporting = false; $('#exp-go').disabled = false; });
   }
 
   /* ---------- UI: build ---------- */
@@ -1213,7 +1653,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         $('.clr', el).addEventListener('click', function () {
           snap();
           state.tracks[i].events = [];
-          if (i === 3) sample = null;
+          if (i === 3) { sample = null; markAudio('s'); }
           syncLane(i); persist();
           say('Raita ' + L + ' tyhjennetty. Kumoa palauttaa sen.');
         });
@@ -1390,6 +1830,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   /* ---------- boot ---------- */
   function boot(d) {
     state = sanitize((d && d.tracks) ? d : loadLocal());
+    applyMicMeta(state.mics);
     statusEl = $('#status');
     var cs = getComputedStyle(document.documentElement);
     C.accent = cs.getPropertyValue('--accent').trim();
@@ -1414,6 +1855,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       function () { return state.quant; }, function (v) { state.quant = v; persist(); }, 'Nauhoituksen tahdistus');
     buildSeg($('#seg-micsync'), [{ t: 'Vapaa', v: false }, { t: 'Tahtiin', v: true }],
       function () { return state.micSync; }, function (v) { state.micSync = v; persist(); }, 'Mikkiraitojen tahdistus rumpukoneeseen');
+    buildSeg($('#seg-rev'), [{ t: 'Huone', v: 'room' }, { t: 'Halli', v: 'hall' }],
+      function () { return state.reverbSize; },
+      function (v) { state.reverbSize = v; if (reverbConv && ctx) reverbConv.buffer = makeImpulse(ctx, v); persist(); }, 'Kaiun koko');
     buildSeg($('#seg-click'), [{ t: 'Pois', v: false }, { t: 'Päällä', v: true }],
       function () { return state.click; }, function (v) { state.click = v; persist(); }, 'Metronomin klik');
 
@@ -1424,9 +1868,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     $('#play').addEventListener('click', function () { if (playing) stopTransport(); else startTransport(); });
     $('#undo').addEventListener('click', undo);
     $('#mic-add').addEventListener('click', addMic);
+    $('#rev').addEventListener('input', function () { state.reverb = +$('#rev').value / 100; syncReverb(); persist(); });
     $('#lat').addEventListener('input', function () { state.micLatMs = +$('#lat').value; syncLat(); persist(); });
     $('#lat').addEventListener('change', micRebuildAll);
     $('#lat-measure').addEventListener('click', measureLatency);
+    $('#proj-save').addEventListener('click', function () { saveProject().then(function () { say('Projekti tallennettu.'); }); });
+    $('#proj-new').addEventListener('click', newProject);
+    $('#proj-open').addEventListener('click', function () {
+      var l = $('#proj-list'), show = l.hidden;
+      l.hidden = !show; $('#proj-open').setAttribute('aria-expanded', String(show));
+      if (show) renderProjects();
+    });
+    $('#proj-name').addEventListener('input', function () { if (proj) { proj.name = $('#proj-name').value.trim() || 'Nimetön'; touchProject(); } });
+    $('#exp-go').addEventListener('click', exportMix);
     $('#d-rand').addEventListener('click', randomDrums);
     $('#d-clear').addEventListener('click', function () {
       state.drums = DRUMS.map(function () { return row([]); });
@@ -1448,12 +1902,13 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     });
     window.addEventListener('blur', releaseAll);
 
-    syncBpm(); syncLat(); syncPadUI(); syncAllLanes(); syncPlay(); syncUndo();
+    syncBpm(); syncLat(); syncReverb(); syncPadUI(); syncAllLanes(); syncPlay(); syncUndo();
     syncers.forEach(function (f) { f(); });
     say('Paina Soita. Valitse raita, paina nauhoitusnappia ja soita padeilla.');
 
     if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(serialize);
     requestAnimationFrame(frame);
+    initProjects();
   }
 
   var hot = window.claude && window.claude.hot;
