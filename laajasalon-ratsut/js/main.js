@@ -1,6 +1,6 @@
 // Laajasalon Ratsut — pelin pääsilmukka, hoito, kioskit, kaverit ja käyttöliittymä.
 import * as THREE from 'three';
-import { loadData, WORLD, project, unproject, BBOX } from './geo.js';
+import { loadData, loadElevation, WORLD, project, unproject, BBOX } from './geo.js';
 import { buildWorld } from './world.js';
 import { createHorse, gaitOf, GAIT_NAME, BREEDS, FACE_NAMES, SOCK_NAMES, BODY_NAMES, PAT_NAMES, MANES, MANE_NAMES, DEFAULT_LOOK, decodeLook, encodeLook, randomLook } from './horse.js';
 import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe, makeBeacon, makeFlag } from './models.js';
@@ -249,7 +249,8 @@ let nearest = null;
 let homeGroup = null, homePoi = null;
 let courses = null;
 
-const toWorld = (obj, x, n, h = 0, y = 0) => { obj.position.set(x, 0.05 + y, -n); obj.rotation.y = h; };
+const gh = (x, n) => (world ? world.heightAt(x, n) : 0);           // maanpinnan korkeus
+const toWorld = (obj, x, n, h = 0, y = 0) => { obj.position.set(x, 0.05 + y + gh(x, n), -n); obj.rotation.y = h; };
 const rand = (a, b) => a + Math.random() * (b - a);
 
 const LM = {
@@ -267,7 +268,7 @@ function addPoi(type, name, x, n, group, extra = {}) {
   scene.add(group);
   const emoji = extra.emoji || (type === 'stable' || type === 'homestable' ? '🐴' : type === 'home' ? '🏠' : '🍦');
   const label = makeLabel(emoji + ' ' + name);
-  label.position.set(x, type === 'home' ? 12 : type === 'landmark' ? 33 : 9, -n);
+  label.position.set(x, gh(x, n) + (type === 'home' ? 12 : type === 'landmark' ? 33 : 9), -n);
   scene.add(label);
   const p = { type, name, x, n, r: extra.r ?? 13, group, label, emoji, color: extra.color, key: extra.key || `${type}|${name}`, cat: extra.cat };
   pois.push(p);
@@ -507,7 +508,7 @@ function updateFriends(dt) {
     else if (f.following && speed > 1 && (f.stuck += dt) > 2) { const nf = world.findFree(player.x, player.n, 30, 2); if (nf) { f.x = nf.x + 3; f.n = nf.n; } f.stuck = 0; }
     toWorld(f.horse.group, f.x, f.n, f.h);
     f.horse.animate(f.v, dt);
-    f.label.position.set(f.x, 4.6, -f.n);
+    f.label.position.set(f.x, gh(f.x, f.n) + 4.6, -f.n);
   });
   // Poista kaverit, kun pelaaja on kaukana
   if (friends.length && !friends.some((f) => f.following) && friends[0].home && Math.hypot(player.x - friends[0].home.x, player.n - friends[0].home.n) > 140) clearFriends();
@@ -586,8 +587,8 @@ function updateRemote(dt) {
     let dh = wantH - r.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); r.h += dh * Math.min(1, dt * 4);
     toWorld(r.horse.group, r.x, r.n, r.h);
     r.horse.animate(r.v, dt);
-    r.label.position.set(r.x, 4.6, -r.n);
-    if (r.bubble) { if (now > r.bubbleUntil) { scene.remove(r.bubble); r.bubble = null; } else r.bubble.position.set(r.x, 7.2, -r.n); }
+    r.label.position.set(r.x, gh(r.x, r.n) + 4.6, -r.n);
+    if (r.bubble) { if (now > r.bubbleUntil) { scene.remove(r.bubble); r.bubble = null; } else r.bubble.position.set(r.x, gh(r.x, r.n) + 7.2, -r.n); }
     // Tapaamisbonus: lähelle ratsastaneet kaverit (30 min välein)
     if (Math.hypot(r.x - player.x, r.n - player.n) < 12 && now - (S.meet[r.code] || 0) > 1800000) {
       S.meet[r.code] = now; S.coins += 5; addStat('mood', 10); save();
@@ -936,21 +937,24 @@ function updatePlayer(dt) {
   }
 }
 
+let camGround = 0;
 function updateCamera(dt) {
   if (!camDrag) camOffYaw *= Math.max(0, 1 - dt * (Math.abs(player.v) > 1 ? 1.5 : 0.3));
   const yaw = player.h + camOffYaw;
   const d = camDist;
   const tx = player.x, tz = -player.n;
   const cx = tx - Math.sin(yaw) * d * Math.cos(camPitch), cz = tz - Math.cos(yaw) * d * Math.cos(camPitch);
-  const cy = 2.6 + Math.sin(camPitch) * d + player.y * 0.55;
+  const g0 = gh(player.x, player.n);
+  camGround += (g0 - camGround) * Math.min(1, dt * 5);
+  const cy = Math.max(camGround + 2.6 + Math.sin(camPitch) * d + player.y * 0.55, gh(cx, -cz) + 1.4);
   camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 6));
-  camera.lookAt(tx, 2.2 + player.y * 0.5, tz);
+  camera.lookAt(tx, camGround + 2.2 + player.y * 0.5, tz);
   const fov = 60 + 13 * clamp((Math.abs(player.v) - 7) / 17, 0, 1);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   skyDome.position.copy(camera.position);
   if (sunSprite.userData.dir) sunSprite.position.copy(camera.position).addScaledVector(sunSprite.userData.dir, 2500);
-  sun.target.position.set(tx, 0, tz);
-  sun.position.set(tx, 0, tz).addScaledVector(lightDir, 260);
+  sun.target.position.set(tx, camGround, tz);
+  sun.position.set(tx, camGround, tz).addScaledVector(lightDir, 260);
 }
 
 function updatePois() {
@@ -1183,6 +1187,7 @@ function loop(now) {
   const status = (t) => { $('#status').textContent = t; };
   try {
     data = await loadData(status, { forceDemo: params.has('demo') });
+    if (!data.demo || params.has('elev')) { status('Ladataan korkeusmallia…'); data.elev = await loadElevation(); }
     status(`Rakennetaan maailmaa (${data.buildings.length} rakennusta)…`);
     await new Promise((r) => setTimeout(r, 30));
     world = buildWorld(scene, data);

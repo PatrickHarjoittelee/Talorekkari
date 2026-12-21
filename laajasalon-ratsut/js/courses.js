@@ -67,33 +67,35 @@ export function createCourses(scene, world, data, { makeLabel, makeFlag, toast, 
   }
 
   function addFence(c, col, x, n, ang, kind, h, w, idx) {
+    const g = world.heightAt ? world.heightAt(x, n) : 0;
+    const put = (geom, color, px, py, pn, r) => col.put(geom, color, px, py + g, pn, r);
     const ax = Math.cos(ang), an = Math.sin(ang);          // esteen akselin suunta (x, n)
-    const ob = { type: 'fence', x, n, ang, kind, h, w, A: [x - ax * w / 2, n - an * w / 2], B: [x + ax * w / 2, n + an * w / 2], down: false, rails: [], idx };
+    const ob = { type: 'fence', x, n, ang, kind, h, w, A: [x - ax * w / 2, n - an * w / 2], B: [x + ax * w / 2, n + an * w / 2], down: false, rails: [], idx, g };
     const rot = ang; // rotateY(rot) vie x-akselin suuntaan (cos, -sin) = (ax, -an) 3D:ssä => z = -n
     if (kind === 'show') {
-      for (const s of [-1, 1]) col.put(box(0.14, h + 0.35, 0.14), '#f4f4f4', x + ax * s * (w / 2), (h + 0.35) / 2, n + an * s * (w / 2), rot);
+      for (const s of [-1, 1]) put(box(0.14, h + 0.35, 0.14), '#f4f4f4', x + ax * s * (w / 2), (h + 0.35) / 2, n + an * s * (w / 2), rot);
       for (const [hh, color] of [[h * 0.52, c.color], [h, '#f4f4f4']]) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, w - 0.1, 8), new THREE.MeshLambertMaterial({ color }));
         rail.rotation.z = Math.PI / 2; rail.rotation.order = 'YXZ';
         const holder = new THREE.Group();
-        holder.add(rail); holder.position.set(x, hh, -n); holder.rotation.y = rot;
-        holder.userData.y = hh;
+        holder.add(rail); holder.position.set(x, hh + g, -n); holder.rotation.y = rot;
+        holder.userData.y = hh + g;
         rail.castShadow = true;
         c.group.add(holder);
         ob.rails.push(holder);
       }
-      col.put(box(w - 0.3, 0.3, 0.06), c.color, x, 0.18, n, rot);   // alapelle
-      const lab = makeLabel('#' + (idx + 1)); lab.scale.set(2.8, 0.72, 1); lab.position.set(x, h + 1.3, -n); c.group.add(lab);
+      put(box(w - 0.3, 0.3, 0.06), c.color, x, 0.18, n, rot);   // alapelle
+      const lab = makeLabel('#' + (idx + 1)); lab.scale.set(2.8, 0.72, 1); lab.position.set(x, h + 1.3 + g, -n); c.group.add(lab);
     } else if (kind === 'log') {
-      col.put(cyl(0.42, w), '#6b4a2d', x, 0.42, n, rot);
-      col.put(cyl(0.34, w - 0.6), '#7a5535', x, 0.95 - 0.1, n, rot);
-      for (const s of [-1, 1]) col.put(box(0.16, 0.9, 0.16), '#4c331d', x + ax * s * (w / 2 + 0.1), 0.45, n + an * s * (w / 2 + 0.1), rot);
+      put(cyl(0.42, w), '#6b4a2d', x, 0.42, n, rot);
+      put(cyl(0.34, w - 0.6), '#7a5535', x, 0.95 - 0.1, n, rot);
+      for (const s of [-1, 1]) put(box(0.16, 0.9, 0.16), '#4c331d', x + ax * s * (w / 2 + 0.1), 0.45, n + an * s * (w / 2 + 0.1), rot);
     } else if (kind === 'wall') {
-      col.put(box(w, 0.9, 0.55), '#8d8a83', x, 0.45, n, rot);
-      col.put(box(w + 0.1, 0.1, 0.7), '#a29e95', x, 0.95, n, rot);
+      put(box(w, 0.9, 0.55), '#8d8a83', x, 0.45, n, rot);
+      put(box(w + 0.1, 0.1, 0.7), '#a29e95', x, 0.95, n, rot);
     } else { // hedge
-      col.put(box(w, 1.0, 1.0), '#3e7a3a', x, 0.5, n, rot);
-      col.put(box(w * 0.96, 0.14, 0.9), '#55964a', x, 1.05, n, rot);
+      put(box(w, 1.0, 1.0), '#3e7a3a', x, 0.5, n, rot);
+      put(box(w * 0.96, 0.14, 0.9), '#55964a', x, 1.05, n, rot);
     }
     c.items.push(ob);
     return ob;
@@ -101,7 +103,7 @@ export function createCourses(scene, world, data, { makeLabel, makeFlag, toast, 
 
   function addFlag(c, x, n, idx, color) {
     const f = makeFlag(color || c.color);
-    f.position.set(x, 0.05, -n);
+    f.position.set(x, 0.05 + (world.heightAt ? world.heightAt(x, n) : 0), -n);
     f.scale.setScalar(1.3);
     c.group.add(f);
     c.items.push({ type: 'flag', x, n, idx, group: f });
@@ -169,12 +171,17 @@ export function createCourses(scene, world, data, { makeLabel, makeFlag, toast, 
     c.start = { x: pts[0].x, n: pts[0].n, h: Math.atan2(pts[1].x - pts[0].x, -(pts[1].n - pts[0].n)) };
     gate(c, c.color);
     // polku
-    const ring = [pts[0], ...pts.slice(1), pts[0]];
+    const ring0 = [pts[0], ...pts.slice(1), pts[0]], ring = [ring0[0]];
+    for (let i = 1; i < ring0.length; i++) {
+      const p = ring0[i - 1], q = ring0[i], k = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.n - p.n) / 7));
+      for (let j = 1; j <= k; j++) ring.push({ x: p.x + ((q.x - p.x) * j) / k, n: p.n + ((q.n - p.n) * j) / k });
+    }
     const pos = [], idxs = [];
     ring.forEach((p, i) => {
       const q = ring[Math.min(i + 1, ring.length - 1)], r = ring[Math.max(i - 1, 0)];
       const dx = q.x - r.x, dn = q.n - r.n, l = Math.hypot(dx, dn) || 1, ox = -dn / l * 1.3, on = dx / l * 1.3;
-      pos.push(p.x + ox, 0.14, -(p.n + on), p.x - ox, 0.14, -(p.n - on));
+      const gy = (world.heightAt ? world.heightAt(p.x, p.n) : 0) + 0.14;
+      pos.push(p.x + ox, gy, -(p.n + on), p.x - ox, gy, -(p.n - on));
       if (i > 0) { const k = (i - 1) * 2; idxs.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     });
     const pg = new THREE.BufferGeometry();
@@ -206,7 +213,7 @@ export function createCourses(scene, world, data, { makeLabel, makeFlag, toast, 
   const knock = (o) => {
     o.down = true;
     const top = o.rails[o.rails.length - 1];
-    if (top) { top.position.y = 0.09; top.rotation.x = 0.12; }
+    if (top) { top.position.y = 0.09 + (o.g || 0); top.rotation.x = 0.12; }
   };
   const inter = (p, q, a, b) => {
     const d1x = q[0] - p[0], d1y = q[1] - p[1], d2x = b[0] - a[0], d2y = b[1] - a[1];

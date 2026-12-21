@@ -50,10 +50,13 @@ export function mainQuery() {
   return `[out:json][timeout:90];
 (
   way["building"](${b});
+  way["building:part"](${b});
   way["highway"~"^(${HIGHWAYS})$"](${b});
   way["natural"~"^(water|wood|scrub|grassland|heath|wetland|bare_rock)$"](${b});
   way["landuse"~"^(forest|grass|meadow|recreation_ground|village_green|cemetery|residential|industrial|commercial|retail|farmland|allotments|brownfield|construction)$"](${b});
   node["natural"="tree"](${b});
+  node["natural"="stone"](${b});
+  way["natural"="cliff"](${b});
   node["highway"="street_lamp"](${b});
   way["leisure"~"^(park|garden|nature_reserve|pitch|playground|common)$"](${b});
   nwr["amenity"~"^(stables|cafe|ice_cream|fast_food|school|place_of_worship|library)$"](${b});
@@ -107,6 +110,21 @@ const ROAD_KIND = {
   service: 'minor', pedestrian: 'path', footway: 'path', path: 'path', track: 'path', cycleway: 'path', bridleway: 'path',
 };
 const ROAD_W = { main: 9, road: 6.5, minor: 4.5, path: 2.4 };
+
+const COLOR_NAMES = {
+  white: '#f1eee6', red: '#a33b2c', brown: '#7a5233', beige: '#d8c7a0', yellow: '#e2c47c', grey: '#9a9a96', gray: '#9a9a96',
+  black: '#3a3a3a', green: '#6f8f6a', blue: '#7f9bb5', orange: '#d98a4a', pink: '#d9a3a3', cream: '#efe6c8', tan: '#c9a77a',
+  darkgrey: '#6a6a68', darkgray: '#6a6a68', lightgrey: '#c4c4c0', lightgray: '#c4c4c0', maroon: '#7a2f2a', ochre: '#c98c3a',
+};
+const WALL_MATERIAL = { brick: '#a85a44', wood: '#c9a066', concrete: '#b4b0a8', stone: '#9b968c', plaster: '#e8d9a0', glass: '#9fb6c4', metal: '#8a9099', cement_block: '#b4b0a8' };
+const ROOF_MATERIAL = { roof_tiles: '#8c3b2e', tiles: '#8c3b2e', metal: '#6b7076', tar_paper: '#3f4348', concrete: '#8b8f93', copper: '#4f8a7a', slate: '#4b4f55', eternit: '#5b5b57', asbestos: '#5b5b57', glass: '#9fb6c4' };
+function osmColour(v) {
+  if (!v) return null;
+  v = String(v).trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(v)) return v;
+  if (/^#[0-9a-f]{3}$/.test(v)) return '#' + v.slice(1).split('').map((c) => c + c).join('');
+  return COLOR_NAMES[v.replace(/[\s_-]/g, '')] || null;
+}
 
 function buildingHeight(t, id) {
   const h = parseFloat(t.height);
@@ -163,11 +181,12 @@ function simplify(ring, minDist = 2.5) {
 const PLACE_RE = /poikkilaakso|tullisaar|jollas|urheilupuisto/i;
 
 export function parse(main, coastJson) {
-  const out = { v: 4, trees: [], lamps: [], landmarks: [], buildings: [], roads: [], water: [], wood: [], green: [], kiosks: [], stables: [], places: [], land: [], demo: false };
+  const out = { v: 6, rocks: [], cliffs: [], trees: [], lamps: [], landmarks: [], buildings: [], roads: [], water: [], wood: [], green: [], kiosks: [], stables: [], places: [], land: [], demo: false };
 
   for (const el of main.elements || []) {
     const t = el.tags || {};
     if (el.type === 'node') {
+      if (t.natural === 'stone') { const q = project(el.lat, el.lon); out.rocks.push([r1(q.x), r1(q.n)]); continue; }
       if (t.natural === 'tree') { const q = project(el.lat, el.lon); out.trees.push([r1(q.x), r1(q.n)]); continue; }
       if (t.highway === 'street_lamp') { const q = project(el.lat, el.lon); out.lamps.push([r1(q.x), r1(q.n)]); continue; }
     }
@@ -204,9 +223,26 @@ export function parse(main, coastJson) {
     }
     if (!poly || poly.length < 2) continue;
 
-    if (t.building) {
+    if (t.building || t['building:part']) {
       closeOpen(poly);
-      if (poly.length >= 3) out.buildings.push({ pts: poly, h: buildingHeight(t, el.id || 0), id: el.id || 0 });
+      if (poly.length >= 3) {
+        const bd = { pts: poly, h: buildingHeight(t, el.id || 0), id: el.id || 0 };
+        if (parseFloat(t.height) > 0) bd.hh = 1;                              // korkeus on kokonaiskorkeus (sis. katon)
+        if (t['roof:shape']) bd.rs = String(t['roof:shape']);
+        const rhv = parseFloat(t['roof:height']) || (parseFloat(t['roof:levels']) > 0 ? parseFloat(t['roof:levels']) * 2.2 : 0);
+        if (rhv > 0) bd.rh = Math.min(rhv, 12);
+        const mh = parseFloat(t.min_height) || (parseFloat(t['building:min_level']) > 0 ? parseFloat(t['building:min_level']) * 3.1 : 0);
+        if (mh > 0 && mh < bd.h - 1.5) bd.mh = mh;
+        const wc = osmColour(t['building:colour'] || t.colour) || WALL_MATERIAL[t['building:material']] || null;
+        if (wc) bd.wc = wc;
+        const rc = osmColour(t['roof:colour']) || ROOF_MATERIAL[t['roof:material']] || null;
+        if (rc) bd.rc = rc;
+        if (t['roof:orientation'] === 'across') bd.ro = 1;
+        if (t['building:part']) bd.part = 1;
+        out.buildings.push(bd);
+      }
+    } else if (t.natural === 'cliff') {
+      if (poly.length >= 2) out.cliffs.push(poly);
     } else if (t.highway && ROAD_KIND[t.highway]) {
       if (t.tunnel === 'yes' || t.indoor === 'yes') continue;
       const kind = ROAD_KIND[t.highway];
@@ -223,6 +259,13 @@ export function parse(main, coastJson) {
       closeOpen(poly);
       if (poly.length >= 3) out.green.push({ pts: poly, kind: t.leisure || t.landuse });
     }
+  }
+
+  // Kun rakennuksella on osia (building:part), osat korvaavat ääriviivan
+  const parts = out.buildings.filter((b) => b.part);
+  if (parts.length) {
+    const pc = parts.map((b) => centroid(b.pts));
+    out.buildings = out.buildings.filter((b) => b.part || !pc.some((c) => pip(c.x, c.n, b.pts)));
   }
 
   const LIM = { school: 8, church: 6, mall: 3, marina: 6, beach: 8, library: 3 };
@@ -246,7 +289,7 @@ export function parse(main, coastJson) {
 }
 
 const CACHE_MS = 7 * 24 * 3600 * 1000;
-const DATA_V = 4;
+const DATA_V = 6;
 
 function idb() {
   return new Promise((res, rej) => {
@@ -260,14 +303,14 @@ async function readCache() {
   try {
     const db = await idb();
     return await new Promise((res) => {
-      const q = db.transaction('kv').objectStore('kv').get('osm-v4');
+      const q = db.transaction('kv').objectStore('kv').get('osm-v6');
       q.onsuccess = () => { const c = q.result; res(c && Date.now() - c.t < CACHE_MS && c.data && c.data.v === DATA_V ? c.data : null); };
       q.onerror = () => res(null);
     });
   } catch { return null; }
 }
 async function writeCache(data) {
-  try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put({ t: Date.now(), data }, 'osm-v4'); } catch { /* ei haittaa */ }
+  try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put({ t: Date.now(), data }, 'osm-v6'); } catch { /* ei haittaa */ }
 }
 // Valmiiksi haettu data (tools/fetch-osm.mjs) latautuu samasta osoitteesta ilman Overpassia.
 async function readStatic() {
@@ -302,4 +345,15 @@ export async function loadData(setStatus, { forceDemo = false } = {}) {
   const data = parse(main, coast);
   data.demo = true;
   return data;
+}
+
+// Korkeusmalli (data/elevation.bin, tools/bake-elevation.py): 10 m ruudukko, desimetrejä. Puuttuessa maasto on tasainen.
+export async function loadElevation() {
+  try {
+    const m = await (await fetch('data/elevation.json')).json();
+    const buf = await (await fetch('data/elevation.bin')).arrayBuffer();
+    const vals = new Int16Array(buf);
+    if (vals.length !== m.w * m.h) return null;
+    return { minX: m.minX, minN: m.minN, step: m.step, w: m.w, h: m.h, unit: m.unit, vals };
+  } catch { return null; }
 }

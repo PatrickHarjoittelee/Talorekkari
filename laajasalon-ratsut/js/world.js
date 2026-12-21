@@ -76,10 +76,18 @@ function fillMesh(polys, color, y, layer) {
   return mesh;
 }
 
-function ribbonMesh(lines, color, y, layer) {
+function ribbonMesh(lines, color, y, layer, gh = null) {
   const pos = [], idx = [];
-  for (const { pts, w } of lines) {
+  for (let { pts, w } of lines) {
     if (pts.length < 2) continue;
+    if (gh) { // tihennetään, jotta tie seuraa maastoa
+      const dense = [pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i - 1], q = pts[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.ceil(L / 9);
+        for (let j = 1; j <= k; j++) dense.push([p[0] + ((q[0] - p[0]) * j) / k, p[1] + ((q[1] - p[1]) * j) / k]);
+      }
+      pts = dense;
+    }
     const base = pos.length / 3;
     const hw = w / 2;
     for (let i = 0; i < pts.length; i++) {
@@ -89,7 +97,8 @@ function ribbonMesh(lines, color, y, layer) {
       const len = Math.hypot(dx, dn) || 1;
       dx /= len; dn /= len;
       const nx = -dn, nn = dx;
-      pos.push(p[0] + nx * hw, 0, -(p[1] + nn * hw), p[0] - nx * hw, 0, -(p[1] - nn * hw));
+      const yy = gh ? gh(p[0], p[1]) + 0.04 : 0;
+      pos.push(p[0] + nx * hw, yy, -(p[1] + nn * hw), p[0] - nx * hw, yy, -(p[1] - nn * hw));
     }
     for (let i = 0; i < pts.length - 1; i++) {
       const a = base + i * 2;
@@ -108,6 +117,29 @@ function ribbonMesh(lines, color, y, layer) {
   return mesh;
 }
 
+// Pieni toistuva kohinakuva: rikkoo tasaisen värin (nurmi ei näytä maalatulta lattialta)
+function makeDetailTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 256, 256);
+  let seed = 7; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 2600; i++) {
+    const px = r() * 256, py = r() * 256, rad = 1.5 + r() * 7;
+    const v = r() < 0.5 ? 255 : 0;
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+      x.fillStyle = `rgba(${v},${v},${v},${0.035 + r() * 0.06})`;
+      x.beginPath(); x.arc(px + ox, py + oy, rad, 0, 6.3); x.fill();
+    }
+  }
+  for (let i = 0; i < 5000; i++) { // heinänkarvat
+    const px = r() * 256, py = r() * 256, v = r() < 0.5 ? 255 : 0;
+    x.fillStyle = `rgba(${v},${v},${v},0.16)`; x.fillRect(px, py, 1, 1 + r() * 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+
 const KIND_COLOR = {
   park: '#9fcb80', garden: '#a5cf86', common: '#9fcb80', village_green: '#9fcb80', recreation_ground: '#a3cf86',
   nature_reserve: '#8cbf7a', grass: '#a3cf86', meadow: '#abd48a', grassland: '#a8cf86', scrub: '#78a864',
@@ -118,11 +150,16 @@ const KIND_COLOR = {
 const KIND_LAYER = { residential: 1, industrial: 1, commercial: 1, retail: 1, farmland: 1, allotments: 1, brownfield: 1, construction: 1, beach: 3, pitch: 4, playground: 4 };
 const PARK_KINDS = new Set(['park', 'garden', 'common', 'village_green', 'recreation_ground', 'nature_reserve', 'grass', 'meadow']);
 
-// Harjakatto pienelle suorakulmaiselle rakennukselle. Palauttaa BufferGeometryn tai null.
-function roofGeo(pts, h, color, chimney) {
-  if (pts.length > 10) return null;
+// Kattomuodot suorakulmaiselle rakennukselle: harja-, aumakatto, pyramidi ja pulpettikatto.
+// o: { shape, rh (kattokorkeus), across (harja poikittain), total (h on kokonaiskorkeus) }. Palauttaa { g, chim, wallH } tai null.
+const PITCHED = new Set(['gabled', 'gambrel', 'saltbox', 'hipped', 'mansard', 'half-hipped', 'pyramidal', 'skillion']);
+function roofGeo(pts, h, color, chimney, o = {}) {
+  const shape = o.shape || 'gabled';
+  if (!PITCHED.has(shape)) return null;
+  const tagged = !!o.shape;
+  if (pts.length > 12) return null;
   const a = Math.abs(area(pts));
-  if (a < 20 || a > 420 || h > 13) return null;
+  if (a < 20 || a > (tagged ? 1800 : 420) || h > (tagged ? 30 : 13)) return null;
   let best = 0, th = 0;
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i], q = pts[(i + 1) % pts.length];
@@ -138,15 +175,29 @@ function roofGeo(pts, h, color, chimney) {
   const L = u1 - u0, W = v1 - v0;
   if (L * W <= 0 || a / (L * W) < 0.72) return null;
   const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, hu = L / 2 + 0.35, hv = W / 2 + 0.35;
-  const rh = Math.min(3.4, Math.max(1.1, Math.min(hu, hv) * 0.5));
+  const alongU = o.across ? hu < hv : hu >= hv;       // harjan suunta
+  const half = alongU ? hv : hu, lenHalf = alongU ? hu : hv;
+  let rh = o.rh;
+  if (!rh) rh = shape === 'pyramidal' ? Math.min(5, Math.max(1.2, Math.min(hu, hv) * 0.9)) : shape === 'skillion' ? Math.min(2.5, Math.max(1, half * 0.35)) : Math.min(tagged ? 5 : 3.4, Math.max(1.1, half * 0.5));
+  const wallH = o.total ? Math.max(2.5, h - rh) : h;
+  const ins = shape === 'hipped' || shape === 'mansard' ? Math.min(half * 0.95, lenHalf * 0.9) : shape === 'half-hipped' ? half * 0.4 : shape === 'pyramidal' ? lenHalf - 0.01 : 0;
   const P = (u, y, v) => [u * c - v * sn, y, -(u * sn + v * c)]; // (x, y, z = -n)
   const A = P(uc - hu, 0, vc + hv), B = P(uc + hu, 0, vc + hv), D = P(uc - hu, 0, vc - hv), E = P(uc + hu, 0, vc - hv);
-  let R1, R2, tris;
-  if (hu >= hv) {
-    R1 = P(uc - hu, rh, vc); R2 = P(uc + hu, rh, vc);
+  let tris;
+  if (shape === 'skillion') {
+    const up = (q) => [q[0], q[1] + rh, q[2]];
+    if (alongU) { // korkea reuna v = vc - hv
+      const D2 = up(D), E2 = up(E);
+      tris = [[A, B, E2], [A, E2, D2], [A, D, D2], [B, E, E2], [D, E, E2], [D, E2, D2]];
+    } else {      // korkea reuna u = uc - hu
+      const A2 = up(A), D2 = up(D);
+      tris = [[A2, D2, E], [A2, E, B], [A, B, A2], [D, E, D2], [A, D, D2], [A, D2, A2]];
+    }
+  } else if (alongU) {
+    const R1 = P(uc - hu + ins, rh, vc), R2 = P(uc + hu - ins, rh, vc);
     tris = [[A, B, R2], [A, R2, R1], [D, R2, E], [D, R1, R2], [A, D, R1], [B, E, R2]];
   } else {
-    R1 = P(uc, rh, vc - hv); R2 = P(uc, rh, vc + hv);
+    const R1 = P(uc, rh, vc - hv + ins), R2 = P(uc, rh, vc + hv - ins);
     tris = [[B, E, R1], [B, R1, R2], [A, D, R1], [A, R1, R2], [A, B, R2], [D, E, R1]];
   }
   const cen = P(uc, rh / 3, vc);
@@ -159,21 +210,21 @@ function roofGeo(pts, h, color, chimney) {
     const mx = (p1[0] + p2[0] + p3[0]) / 3 - cen[0], my = (p1[1] + p2[1] + p3[1]) / 3 - cen[1], mz = (p1[2] + p2[2] + p3[2]) / 3 - cen[2];
     if (nx * mx + ny * my + nz * mz < 0) { [p2, p3] = [p3, p2]; nx = -nx; ny = -ny; nz = -nz; }
     const len = Math.hypot(nx, ny, nz) || 1; nx /= len; ny /= len; nz /= len;
-    for (const q of [p1, p2, p3]) { pos.push(q[0], q[1] + h, q[2]); nor.push(nx, ny, nz); col.push(cc.r, cc.g, cc.b); }
+    for (const q of [p1, p2, p3]) { pos.push(q[0], q[1] + wallH, q[2]); nor.push(nx, ny, nz); col.push(cc.r, cc.g, cc.b); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   let chim = null;
-  if (chimney) {
-    const cp = hu >= hv ? P(uc + hu * 0.45, 0, vc) : P(uc, 0, vc + hv * 0.45);
+  if (chimney && shape !== 'skillion' && shape !== 'pyramidal') {
+    const cp = alongU ? P(uc + hu * 0.45, 0, vc) : P(uc, 0, vc + hv * 0.45);
     chim = new THREE.BoxGeometry(0.6, 1.5, 0.6);
     chim.rotateY(-th);
-    chim.translate(cp[0], h + rh * 0.9, cp[2]);
+    chim.translate(cp[0], wallH + rh * 0.9, cp[2]);
     chim = paint(plain(chim), '#8a4a3a');
   }
-  return { g, chim };
+  return { g, chim, wallH };
 }
 
 export function buildWorld(scene, data) {
@@ -217,46 +268,117 @@ export function buildWorld(scene, data) {
 
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), lam('#3f86b0'));
   sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -0.6;
+  sea.position.y = -0.25;
   scene.add(sea);
 
+  // ---- Maaston väri: yksi tekstuuri (maa, puistot, metsä, vesi) ----
+  const TS = 3; // m / pikseli
+  const tw = Math.ceil((W.maxX - W.minX) / TS), th = Math.ceil((W.maxN - W.minN) / TS);
+  const tcv = document.createElement('canvas'); tcv.width = tw; tcv.height = th;
+  const tx = tcv.getContext('2d', { willReadFrequently: true });
+  const TX = (x) => (x - W.minX) / TS, TY = (n) => (W.maxN - n) / TS;
+  const tpoly = (pts, fill) => { tx.beginPath(); pts.forEach(([x, n], i) => (i ? tx.lineTo(TX(x), TY(n)) : tx.moveTo(TX(x), TY(n)))); tx.closePath(); tx.fillStyle = fill; tx.fill(); };
+  tx.fillStyle = '#3f86b0'; tx.fillRect(0, 0, tw, th);
+  if (hasLand) data.land.forEach((r) => tpoly(r, '#8fb872')); else { tx.fillStyle = '#8fb872'; tx.fillRect(0, 0, tw, th); }
+  const greens = data.green.filter((g) => KIND_COLOR[g.kind]).sort((a, b) => (KIND_LAYER[a.kind] ?? 2) - (KIND_LAYER[b.kind] ?? 2));
+  for (const g of greens) tpoly(g.pts, KIND_COLOR[g.kind]);
+  data.wood.forEach((w) => tpoly(w, '#6aa561'));
+  data.water.forEach((w) => tpoly(w, '#3f86b0'));
+  const pix = tx.getImageData(0, 0, tw, th).data;
+  const isWaterPx = (x, n) => {
+    const i = Math.floor(TX(x)), j = Math.floor(TY(n));
+    if (i < 0 || j < 0 || i >= tw || j >= th) return true;
+    const k = (j * tw + i) * 4;
+    return pix[k + 2] > pix[k] + 40 && pix[k + 2] > pix[k + 1] + 10;
+  };
+  const groundTex = new THREE.CanvasTexture(tcv);
+  groundTex.colorSpace = THREE.SRGBColorSpace; groundTex.anisotropy = 4;
+  groundTex.wrapS = groundTex.wrapT = THREE.ClampToEdgeWrapping;
+
+  // ---- Korkeusmalli ja maastomesh (20 m ruudukko) ----
+  const E = data.elev;
+  const eAt = (x, n) => {
+    if (!E) return 0;
+    const fx = (x - E.minX) / E.step, fy = (n - E.minN) / E.step;
+    let i = Math.floor(fx), j = Math.floor(fy);
+    i = Math.max(0, Math.min(E.w - 2, i)); j = Math.max(0, Math.min(E.h - 2, j));
+    const ax = Math.max(0, Math.min(1, fx - i)), ay = Math.max(0, Math.min(1, fy - j)), k = j * E.w + i, v = E.vals;
+    return ((v[k] * (1 - ax) + v[k + 1] * ax) * (1 - ay) + (v[k + E.w] * (1 - ax) + v[k + E.w + 1] * ax) * ay) * E.unit;
+  };
+  const T = 25;
+  const NX = Math.ceil((tw * TS) / T) + 1, NZ = Math.ceil((th * TS) / T) + 1;
+  const TH = new Float32Array(NX * NZ);     // pelin maanpinta (>= 0.05)
+  const meshY = new Float32Array(NX * NZ);  // piirrettävä pinta (meri uppoaa)
+  for (let j = 0; j < NZ; j++) {
+    for (let i = 0; i < NX; i++) {
+      const x = W.minX + i * T, n = W.minN + j * T;
+      const g = E ? Math.max(0.05, eAt(x, n)) : 0.05;
+      TH[j * NX + i] = g;
+      meshY[j * NX + i] = isWaterPx(x, n) ? -0.6 : g;
+    }
+  }
+  const heightAt = (x, n) => {
+    if (!E) return 0;
+    const fx = (x - W.minX) / T, fy = (n - W.minN) / T;
+    let i = Math.floor(fx), j = Math.floor(fy);
+    i = Math.max(0, Math.min(NX - 2, i)); j = Math.max(0, Math.min(NZ - 2, j));
+    const ax = Math.max(0, Math.min(1, fx - i)), ay = Math.max(0, Math.min(1, fy - j)), k = j * NX + i;
+    return (TH[k] * (1 - ax) + TH[k + 1] * ax) * (1 - ay) + (TH[k + NX] * (1 - ax) + TH[k + NX + 1] * ax) * ay;
+  };
+  {
+    const pos = new Float32Array(NX * NZ * 3), uv = new Float32Array(NX * NZ * 2), idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
+    for (let j = 0; j < NZ; j++) {
+      for (let i = 0; i < NX; i++) {
+        const k = j * NX + i, x = W.minX + i * T, n = W.minN + j * T;
+        pos[k * 3] = x; pos[k * 3 + 1] = meshY[k]; pos[k * 3 + 2] = -n;
+        uv[k * 2] = (x - W.minX) / (tw * TS); uv[k * 2 + 1] = 1 - (W.maxN - n) / (th * TS);
+      }
+    }
+    let q = 0;
+    for (let j = 0; j < NZ - 1; j++) {
+      for (let i = 0; i < NX - 1; i++) {
+        const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1;
+        idx[q++] = a; idx[q++] = b; idx[q++] = c; idx[q++] = b; idx[q++] = d; idx[q++] = c;   // yläpuoli (z = -n)
+      }
+    }
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    tg.setIndex(new THREE.BufferAttribute(idx, 1));
+    tg.computeVertexNormals();
+    const detail = makeDetailTexture();
+    const tmat = new THREE.MeshLambertMaterial({ map: groundTex });
+    tmat.onBeforeCompile = (sh) => {
+      sh.uniforms.detailMap = { value: detail };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D detailMap;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float dA = texture2D(detailMap, vWPos.xz * 0.19).r;
+          float dB = texture2D(detailMap, vWPos.xz * 0.023 + 0.37).r;
+          diffuseColor.rgb *= (0.74 + 0.52 * dA) * (0.82 + 0.36 * dB);`);
+    };
+    const terrain = new THREE.Mesh(tg, tmat);
+    terrain.receiveShadow = true;
+    scene.add(terrain);
+  }
   if (hasLand) {
-    const land = fillMesh(data.land, '#8fb872', 0, 0);
-    if (land) { land.receiveShadow = true; scene.add(land); }
     for (const r of data.land) {
-      const shore = ribbonMesh([{ pts: [...r, r[0]], w: 2.8 }], '#e9f5f7', 0.065, 5);
+      const shore = ribbonMesh([{ pts: [...r, r[0]], w: 2.8 }], '#e9f5f7', 0.07, 5, heightAt);
       if (shore) scene.add(shore);
     }
-  } else {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), lam('#8fb872'));
-    ground.rotation.x = -Math.PI / 2;
-    scene.add(ground);
   }
 
   const parks = data.green.filter((g) => PARK_KINDS.has(g.kind));
-  const groups = new Map();
-  for (const g of data.green) {
-    const color = KIND_COLOR[g.kind]; if (!color) continue;
-    const layer = KIND_LAYER[g.kind] ?? 2;
-    const key = color + '|' + layer;
-    if (!groups.has(key)) groups.set(key, { color, layer, polys: [] });
-    groups.get(key).polys.push(g.pts);
-  }
-  for (const { color, layer, polys } of groups.values()) {
-    const m = fillMesh(polys, color, 0.01 + layer * 0.01, layer);
-    if (m) { m.receiveShadow = true; scene.add(m); }
-  }
-  for (const [polys, color, y, layer] of [[data.wood, '#5f9a5a', 0.04, 3], [data.water, '#3f86b0', 0.06, 5]]) {
-    const m = fillMesh(polys, color, y, layer);
-    if (m) { m.receiveShadow = true; scene.add(m); }
-  }
 
   // ---- Tiet ----
   const byKind = (k) => data.roads.filter((r) => r.kind === k);
   for (const [k, color, y, layer] of [
     ['minor', '#767a7e', 0.08, 6], ['road', '#5d6166', 0.09, 7], ['main', '#4a4e54', 0.1, 8], ['path', '#cdb88e', 0.12, 9],
   ]) {
-    const m = ribbonMesh(byKind(k), color, y, layer);
+    const m = ribbonMesh(byKind(k), color, y, layer, heightAt);
     if (m) { m.receiveShadow = true; scene.add(m); }
   }
 
@@ -273,8 +395,17 @@ export function buildWorld(scene, data) {
       const ccw = sa > 0, ar = Math.abs(sa) / 2;
       const small = b.h <= 7.5 && ar < 420;
       const pal = small ? WALLS_S : WALLS_A;
-      const wallC = new THREE.Color(pal[Math.abs(b.id) % pal.length]).multiplyScalar(0.93 + 0.14 * hashId(b.id));
-      const floors = Math.max(1, Math.round(b.h / 3));
+      const wallC = new THREE.Color(b.wc || pal[Math.abs(b.id) % pal.length]).multiplyScalar(b.wc ? 0.97 + 0.06 * hashId(b.id) : 0.93 + 0.14 * hashId(b.id));
+      // katto ensin: kattomuoto voi muuttaa seinän korkeutta (OSM:n height = kokonaiskorkeus)
+      const roofColor = b.rc || ROOFS[Math.abs(b.id * 7) % ROOFS.length];
+      const rg = roofGeo(b.pts, b.h, roofColor, hashId(b.id + 3) > 0.35 && !b.part, { shape: b.rs, rh: b.rh, across: !!b.ro, total: !!(b.hh && b.rs) });
+      const top = rg ? rg.wallH : b.h;
+      const y0 = b.mh && top - b.mh > 2 ? b.mh : 0;
+      const floors = Math.max(1, Math.round((top - y0) / 3));
+      // maasto: talo istuu alimpaan kulmaan, seinät jatkuvat alas rinteen yli
+      let gmin = 1e9, gmax = -1e9;
+      for (const [x, n] of pts) { const g = heightAt(x, n); if (g < gmin) gmin = g; if (g > gmax) gmax = g; }
+      const drop = gmax - gmin + 0.3, geoStart = geos.length;
 
       // seinät: oma uv, ikkunoita ~3 m välein
       const pos = [], nor = [], uv = [], col = [];
@@ -284,8 +415,8 @@ export function buildWorld(scene, data) {
         if (len < 0.3) continue;
         const nx = (ccw ? dn : -dn) / len, nz = (ccw ? dx : -dx) / len;
         const nw = len < 2.2 ? 1 : Math.max(1, Math.round(len / 3.2));
-        const A = [p[0], 0, -p[1]], B = [q[0], 0, -q[1]], C = [q[0], b.h, -q[1]], D = [p[0], b.h, -p[1]];
-        const U = [[0, 0], [nw, 0], [nw, floors], [0, floors]];
+        const A = [p[0], y0 - drop, -p[1]], B = [q[0], y0 - drop, -q[1]], C = [q[0], top, -q[1]], D = [p[0], top, -p[1]];
+        const vb = -drop / 3, U = [[0, vb], [nw, vb], [nw, floors], [0, floors]];
         for (const [i0, i1, i2] of [[0, 1, 2], [0, 2, 3]]) {
           for (const k of [i0, i1, i2]) {
             const V = [A, B, C, D][k];
@@ -301,18 +432,17 @@ export function buildWorld(scene, data) {
       geos.push(wg);
 
       // katto
-      const roofColor = ROOFS[Math.abs(b.id * 7) % ROOFS.length];
-      const rg = roofGeo(b.pts, b.h, roofColor, hashId(b.id + 3) > 0.35);
       if (rg) {
         geos.push(plain(rg.g));
         if (rg.chim) geos.push(rg.chim);
       } else {
         const shape = new THREE.Shape(pts.map(([x, n]) => new THREE.Vector2(x, n)));
         const cg = new THREE.ShapeGeometry(shape);
-        cg.translate(0, 0, b.h);
+        cg.translate(0, 0, top);
         cg.rotateX(-Math.PI / 2);
-        geos.push(paint(plain(cg), small ? roofColor : '#7d8186'));
+        geos.push(paint(plain(cg), b.rc || (small ? roofColor : '#7d8186')));
       }
+      for (let gi = geoStart; gi < geos.length; gi++) geos[gi].translate(0, gmin, 0);
     } catch { /* ohitetaan */ }
   }
   if (geos.length) {
@@ -356,7 +486,7 @@ export function buildWorld(scene, data) {
       const k = 0.75 + rnd() * 0.8;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28);
       s.set(k, k * (0.9 + rnd() * 0.4), k);
-      p.set(x, 0.05, -n);
+      p.set(x, 0.05 + heightAt(x, n), -n);
       m4.compose(p, q, s);
       trunks.setMatrixAt(i, m4); crowns.setMatrixAt(i, m4);
       c.setHSL(0.3 + rnd() * 0.06, 0.4 + rnd() * 0.15, 0.2 + rnd() * 0.1);
@@ -377,7 +507,7 @@ export function buildWorld(scene, data) {
     nodeTrees.forEach(([x, n], i) => {
       const k = 0.8 + rnd() * 0.7;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28);
-      sc.set(k, k * (0.85 + rnd() * 0.4), k); ps.set(x, 0.05, -n);
+      sc.set(k, k * (0.85 + rnd() * 0.4), k); ps.set(x, 0.05 + heightAt(x, n), -n);
       m4.compose(ps, q, sc); tr.setMatrixAt(i, m4); cr.setMatrixAt(i, m4);
       col.setHSL(0.24 + rnd() * 0.1, 0.45 + rnd() * 0.15, 0.27 + rnd() * 0.12); cr.setColorAt(i, col);
     });
@@ -393,8 +523,55 @@ export function buildWorld(scene, data) {
     const poles = new THREE.InstancedMesh(pG, new THREE.MeshLambertMaterial({ color: '#4a4f55' }), lamps.length);
     const heads = new THREE.InstancedMesh(hG, new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), lamps.length);
     const m4 = new THREE.Matrix4();
-    lamps.forEach(([x, n], i) => { m4.makeTranslation(x, 0.05, -n); poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4); });
+    lamps.forEach(([x, n], i) => { m4.makeTranslation(x, 0.05 + heightAt(x, n), -n); poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4); });
     scene.add(poles, heads);
+  }
+
+  // ---- Kalliot: lohkareet kalliopolygoneissa, kallioseinämillä, OSM-kivissä ja metsissä ----
+  {
+    const spots = []; // [x, n, koko]
+    const rr = mulberry32(777);
+    const inPoly = (poly, perM2, cap, size) => {
+      const a = Math.abs(area(poly));
+      let want = Math.min(cap, Math.floor(a / perM2));
+      let x0 = 1e9, n0 = 1e9, x1 = -1e9, n1 = -1e9;
+      for (const [x, n] of poly) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (n < n0) n0 = n; if (n > n1) n1 = n; }
+      for (let tries = 0; want > 0 && tries < want * 8; tries++) {
+        const x = x0 + rr() * (x1 - x0), n = n0 + rr() * (n1 - n0);
+        if (!pip(x, n, poly)) continue;
+        const c = cellOf(x, n); if (c < 0 || blocked[c]) continue;
+        spots.push([x, n, size * (0.5 + rr() * 1.2)]); want--;
+      }
+    };
+    for (const g of data.green) if (g.kind === 'bare_rock') inPoly(g.pts, 55, 140, 1.9);
+    for (const w of data.wood) inPoly(w, 4500, 25, 1.2);   // siellä täällä kiviä metsässä
+    for (const cl of data.cliffs || []) {
+      for (let i = 1; i < cl.length; i++) {
+        const p = cl[i - 1], q = cl[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        for (let d = 0; d < L; d += 2.6) {
+          const t = d / L, x = p[0] + (q[0] - p[0]) * t + (rr() - 0.5) * 2, n = p[1] + (q[1] - p[1]) * t + (rr() - 0.5) * 2;
+          if (onLand(x, n)) spots.push([x, n, 1.4 + rr() * 1.6]);
+        }
+      }
+    }
+    for (const [x, n] of data.rocks || []) if (onLand(x, n)) spots.push([x, n, 1.3 + rr() * 0.8]);
+    const rocks = spots.filter(([x, n]) => onLand(x, n)).slice(0, 1800);
+    if (rocks.length) {
+      const rg = new THREE.DodecahedronGeometry(1, 0);
+      const rm = new THREE.InstancedMesh(rg, new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), rocks.length);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color();
+      rocks.forEach(([x, n, k], i) => {
+        e.set((rr() - 0.5) * 0.5, rr() * 6.28, (rr() - 0.5) * 0.5); q.setFromEuler(e);
+        sc.set(k * (0.9 + rr() * 0.5), k * (0.45 + rr() * 0.3), k * (0.9 + rr() * 0.5));
+        ps.set(x, heightAt(x, n) + k * 0.12, -n);
+        m4.compose(ps, q, sc); rm.setMatrixAt(i, m4);
+        const g = 0.5 + rr() * 0.22; col.setRGB(g, g * (0.97 + rr() * 0.06), g * (0.93 + rr() * 0.08)); rm.setColorAt(i, col);
+      });
+      rm.castShadow = true; rm.receiveShadow = true;
+      scene.add(rm);
+      // pienet kivet tukevat: estävät kulun vain suurimmat lohkareet
+      for (const [x, n, k] of rocks) if (k > 2.2) { const c = cellOf(x, n); if (c >= 0) blocked[c] = 1; }
+    }
   }
 
   // ---- Kulku ja vapaat paikat ----
@@ -440,5 +617,5 @@ export function buildWorld(scene, data) {
   }
   data.buildings.forEach((b) => poly(b.pts, '#b9b2a6'));
 
-  return { walkable, findFree, onLand, mini: { canvas: mc, S: MINI_S } };
+  return { walkable, findFree, onLand, heightAt, mini: { canvas: mc, S: MINI_S } };
 }

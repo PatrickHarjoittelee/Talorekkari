@@ -90,3 +90,9 @@ Peli lataa `data/laajasalo.json`-tiedoston ensisijaisesti ja käyttää Overpass
 4. Kehitystiedostot (`dev/`, `tools/`, `apps-script/`) poistetaan julkaisusta.
 
 Osoite on muotoa `https://<käyttäjä>.github.io/<repo>/`.
+
+## Maasto ja talojen muodot
+
+- **Korkeuserot:** `data/elevation.bin` (10 m ruudukko, leivottu avoimista Terrarium-laatoista; `python3 tools/bake-elevation.py` uusii sen). Maasto on tekstuuroitu heightfield; tiet, talot, puut, radat ja kamera seuraavat maanpintaa (`world.heightAt`). Debug: `?demo=1&elev=1`.
+- **Kalliot:** OSM `natural=bare_rock`, `cliff`, `stone` + satunnaisia lohkareita metsissä.
+- **Talot:** OSM-tunnisteet `roof:shape`, `roof:height`, `building:colour`, `roof:colour`, `building:material`, `min_height`, `building:part` ohjaavat muotoa ja väriä.
