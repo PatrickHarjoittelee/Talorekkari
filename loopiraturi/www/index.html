@@ -265,6 +265,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <div><span class="lab">Padien tahdistus</span><div class="seg" id="seg-quant"></div></div>
       <div><span class="lab">Mikkiraidat</span><div class="seg" id="seg-micsync"></div></div>
       <div><span class="lab">Klik</span><div class="seg" id="seg-click"></div></div>
+      <div><span class="lab">Kuulokemoodi</span><div class="seg" id="seg-mon"></div></div>
     </div>
     <div class="latbox">
       <div class="lat-top"><span class="lab">Kaiku kaikille</span><output id="rev-val" for="rev">20 %</output></div>
@@ -414,7 +415,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function defaults() {
     return {
-      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room', drumRev: 0.2, drumVol: 0.9, scenes: [null, null, null, null], scene: 0, song: [],
+      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room', drumRev: 0.2, drumVol: 0.9, monitor: false, scenes: [null, null, null, null], scene: 0, song: [],
       scale: 'mollipent', root: 0, oct: 2,
       drums: [row([0, 6, 10]), row([4, 12]), row([0, 2, 4, 6, 8, 10, 12, 14]), row([12])],
       tracks: [
@@ -468,6 +469,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         };
       });
     }
+    d.monitor = !!s.monitor;
     d.drumVol = isNum(s.drumVol) ? clamp(s.drumVol, 0, 1) : 0.9;
     d.drumRev = isNum(s.drumRev) ? clamp(s.drumRev, 0, 1) : d.reverb;
     d.scene = (isNum(s.scene) && s.scene >= 0 && s.scene < 4) ? Math.floor(s.scene) : 0;
@@ -1277,7 +1279,46 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       if (r.pkPass[b] !== pass) { r.pkPass[b] = pass; r.pk[b] = v; } else if (v > r.pk[b]) r.pk[b] = v;
     }
   }
+  /* Headphone mode: while a rolling loop is recorded, the previous pass plays back (the ring is replayed once per cycle). */
+  function monPart(r, from, to, when) {
+    var mm = r.mon; if (!mm) return;
+    var L = r.L, sr = ctx.sampleRate, shift = ((Math.round(latSec() * sr) % L) + L) % L, n = to - from;
+    var buf = ctx.createBuffer(1, n, sr), ch = buf.getChannelData(0);
+    for (var k = 0; k < n; k++) ch[k] = r.ring[(from + k + shift) % L];
+    var sn = ctx.createBufferSource(); sn.buffer = buf; sn.connect(mm.g); sn.start(when);
+    mm.src.push(sn);
+    sn.onended = function () { var ix = mm.src.indexOf(sn); if (ix >= 0) mm.src.splice(ix, 1); };
+  }
+  function monTick(r) {
+    var mm = r.mon;
+    if (!mm || !ctx) return;
+    var sr = ctx.sampleRate, L = r.L, dur = L / sr, tail = Math.round(0.5 * sr);
+    while (mm.next < ctx.currentTime + 0.15) {
+      var start = mm.next; mm.next += dur;
+      if (start <= ctx.currentTime || r.n < sr * 0.1) continue;
+      monPart(r, 0, L - tail, start);
+      // the last half second is copied later, when the microphone has delivered it
+      mm.tm.push(setTimeout(function (st) { monPart(r, L - tail, L, st + (L - tail) / sr); }, Math.max(0, (start + (L - tail) / sr - 0.3 - ctx.currentTime) * 1000), start));
+    }
+  }
+  function monStart(r) {
+    if (!state.monitor || !r.ring) return;
+    var dur = r.L / ctx.sampleRate;
+    r.mon = { g: ctx.createGain(), src: [], tm: [], next: 0, timer: 0 };
+    r.mon.g.gain.value = 0.9; r.mon.g.connect(master);
+    r.mon.next = r.origin + Math.ceil((ctx.currentTime + 0.1 - r.origin) / dur) * dur;
+    r.mon.timer = setInterval(function () { monTick(r); }, 40);
+  }
+  function monStop(r) {
+    var mm = r.mon;
+    if (!mm) return;
+    r.mon = null;
+    clearInterval(mm.timer); mm.tm.forEach(clearTimeout);
+    mm.src.forEach(function (sn) { try { sn.stop(); } catch (e) { /* ended */ } });
+    try { mm.g.disconnect(); } catch (e) { /* ignore */ }
+  }
   function micTeardown(r) {
+    monStop(r);
     r.sp.onaudioprocess = null;
     if (r.cam) r.cam.stream.getTracks().forEach(function (t) { t.stop(); });
     try { r.src.disconnect(); r.sp.disconnect(); r.silent.disconnect(); } catch (e) { /* already disconnected */ }
@@ -1336,7 +1377,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       src.connect(sp); sp.connect(silent); silent.connect(ctx.destination);
       m.rec = r;
       if (m.wantVid) vidCapStart(m, r);
-      say(r.sync ? (r.N ? 'Nauhoitus alkoi. Silmukka on ' + r.N + ' tahtia ja Tallenna säilyttää vain viimeiset ' + r.N + ' tahtia. Hae biitti rauhassa.' :
+      if (r.ring) monStart(r);
+      say(r.sync ? (r.N ? 'Nauhoitus alkoi. Silmukka on ' + r.N + ' tahtia ja Tallenna säilyttää vain viimeiset ' + r.N + ' tahtia. Hae biitti rauhassa.' + (state.monitor ? ' Kuulet edellisen kierroksen.' : '') :
         'Nauhoitus alkoi. Pituus pyöristyy täysiin tahteihin, kun painat Tallenna.') :
         'Nauhoitus raidalle M' + (i + 1) + '. Paina Lopeta, kun olet valmis.');
       syncMic(i);
@@ -2488,6 +2530,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     buildSeg($('#seg-rev'), [{ t: 'Huone', v: 'room' }, { t: 'Halli', v: 'hall' }],
       function () { return state.reverbSize; },
       function (v) { state.reverbSize = v; if (reverbConv && ctx) reverbConv.buffer = makeImpulse(ctx, v); persist(); }, 'Kaiun koko');
+    buildSeg($('#seg-mon'), [{ t: 'Pois', v: false }, { t: 'Päällä', v: true }],
+      function () { return state.monitor; }, function (v) { state.monitor = v; persist(); }, 'Kuulokemoodi: kuule edellinen kierros nauhoittaessa');
     buildSeg($('#seg-click'), [{ t: 'Pois', v: false }, { t: 'Päällä', v: true }],
       function () { return state.click; }, function (v) { state.click = v; persist(); }, 'Metronomin klik');
 
