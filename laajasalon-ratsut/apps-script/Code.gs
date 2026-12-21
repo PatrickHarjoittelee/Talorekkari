@@ -13,8 +13,8 @@
  * ja sijainnin jako on päällä.
  */
 
-var PLAYER_HEAD = ['id', 'secret', 'code', 'name', 'coat', 'x', 'n', 'h', 'v', 'invKey', 'invName', 'invT', 'msgI', 'msgT', 'seen', 'share'];
-var PRESET_COUNT = 40; // sallitut pikaviestinumerot 0..39 (tekstit ovat vain pelissä)
+var PLAYER_HEAD = ['id', 'secret', 'code', 'name', 'coat', 'x', 'n', 'h', 'v', 'invX', 'invN', 'invT', 'msgI', 'msgT', 'seen', 'share'];
+var PRESET_COUNT = 14; // pikaviestejä on tasan 14; tekstit ovat vain pelissä, verkossa kulkee vain numero 0..13
 var ALIAS_ADJ = ['Nopea', 'Utelias', 'Rohkea', 'Iloinen', 'Hiljainen', 'Tuulinen', 'Kultainen', 'Reipas', 'Utuinen', 'Aurinkoinen', 'Hurja', 'Sininen', 'Punainen', 'Vihreä', 'Pieni', 'Viisas', 'Pirteä', 'Lempeä', 'Kiltti', 'Sulava', 'Rento', 'Hassu', 'Tähtinen', 'Lumoava', 'Salaperäinen', 'Kimmeltävä'];
 var ALIAS_ANI = ['Kettu', 'Pöllö', 'Saukko', 'Hylje', 'Joutsen', 'Siili', 'Kärppä', 'Lokki', 'Ilves', 'Majava', 'Hirvi', 'Orava', 'Kotka', 'Sorsa', 'Jänis', 'Kurki', 'Näätä', 'Peura', 'Susi', 'Karhu', 'Metso', 'Varis', 'Pöllönen', 'Taimen', 'Delfiini', 'Lunni'];
 var FRIEND_HEAD = ['owner', 'friend', 'created'];
@@ -62,7 +62,7 @@ function num_(v, lim) { v = Number(v); return isFinite(v) ? Math.max(-lim, Math.
 function alias_(s) {
   // Vain sanalistoista muodostettu alias kelpaa; vapaata tekstiä ei hyväksytä.
   var p = String(s == null ? '' : s).split(' ');
-  return p.length === 2 && ALIAS_ADJ.indexOf(p[0]) >= 0 && ALIAS_ANI.indexOf(p[1]) >= 0 ? p.join(' ') : 'Ratsastaja';
+  return p.length === 3 && ALIAS_ADJ.indexOf(p[0]) >= 0 && ALIAS_ANI.indexOf(p[1]) >= 0 && /^[1-9]\d$/.test(p[2]) ? p.join(' ') : 'Ratsastaja';
 }
 
 function newCode_(players) {
@@ -102,7 +102,7 @@ function sync_(req) {
     a.id, a.secret, code, alias_(req.name),
     /^#[0-9a-fA-F]{6}$/.test(req.coat) ? req.coat : '#8b5a2b',
     share ? num_(req.x, 20000) : '', share ? num_(req.n, 20000) : '', num_(req.h, 10), num_(req.v, 40),
-    clean_(inv.key, 80), clean_(inv.name, 40), num_(inv.t, 4e12),
+    inv.t ? num_(inv.x, 20000) : '', inv.t ? num_(inv.n, 20000) : '', inv.t ? num_(inv.t, 4e12) : '', // kutsu = vain koordinaatit, ei tekstiä
     msgOk ? msg.i : '', msgOk ? num_(msg.t, 4e12) : '',
     now, share ? 1 : 0,
   ];
@@ -128,7 +128,7 @@ function sync_(req) {
       friends.push({
         code: c, name: r[3], coat: r[4], age: now - r[14],
         x: visible ? r[5] : null, n: visible ? r[6] : null, h: r[7], v: r[8],
-        inv: r[9] && now - r[11] < 600000 ? { key: r[9], name: r[10], t: r[11] } : null,
+        inv: r[9] !== '' && now - r[11] < 600000 ? { x: r[9], n: r[10], t: r[11] } : null,
         msg: r[12] !== '' && now - r[13] < 60000 ? { i: r[12], t: r[13] } : null,
       });
     } else outgoing.push({ code: c, name: r[3] });

@@ -450,14 +450,21 @@ function applyRemote(list) {
       toast(`👤 ${f.name} on paikalla`);
     }
     r.tx = f.x; r.tn = f.n; r.th = f.h; r.name = f.name; r.inv = f.inv;
+    r.invPoi = f.inv ? nearestPoi(f.inv.x, f.inv.n) : null;
     if (f.msg && PRESETS[f.msg.i] && seenMsg[f.code] !== f.msg.t) {
       seenMsg[f.code] = f.msg.t;
       showBubble(r, PRESETS[f.msg.i]);
       toast(`💬 ${f.name}: ${PRESETS[f.msg.i]}`);
     }
-    if (f.inv && seenInv[f.code] !== f.inv.t) { seenInv[f.code] = f.inv.t; toast(`📣 ${f.name} kutsuu: ${f.inv.name}`); }
+    if (f.inv && seenInv[f.code] !== f.inv.t) { seenInv[f.code] = f.inv.t; toast(`📣 ${f.name} kutsuu: ${r.invPoi ? r.invPoi.name : 'tapaamispaikalle'}`); }
   }
   for (const [c, r] of remote) if (!live.has(c)) { dropRemote(c, r); }
+}
+// Kutsun kohde haetaan omasta datasta koordinaattien perusteella, joten verkossa ei kulje tekstiä.
+function nearestPoi(x, n) {
+  let best = null, bd = 80;
+  for (const p of pois) { const d = Math.hypot(p.x - x, p.n - n); if (d < bd) { bd = d; best = p; } }
+  return best;
 }
 function dropRemote(c, r) { scene.remove(r.horse.group, r.label); if (r.bubble) scene.remove(r.bubble); remote.delete(c); }
 function showBubble(r, text) {
@@ -499,14 +506,14 @@ function drawFriendsHud() {
     const dx = r.x - player.x, dn = r.n - player.n, d = Math.hypot(dx, dn);
     let rel = Math.atan2(dx, dn) - heading; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
     const arrow = ARROWS[(Math.round(rel / (Math.PI / 4)) + 8) % 8];
-    lines.push(`<div><b>${esc(r.name)}</b> ${arrow} ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'}${r.inv ? ' 📣 ' + esc(r.inv.name) : ''}</div>`);
+    lines.push(`<div><b>${esc(r.name)}</b> ${arrow} ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'}${r.inv ? ' 📣 ' + esc(r.invPoi ? r.invPoi.name : 'kutsu') : ''}</div>`);
   }
   el.innerHTML = lines.length ? '<div class="ttl">Kaverit kartalla</div>' + lines.join('') : '';
   el.style.display = lines.length && started ? 'block' : 'none';
 }
 
 function sendInvite(poi) {
-  S.invite = { key: poi.key, name: poi.name, t: Date.now() };
+  S.invite = { x: poi.x, n: poi.n, t: Date.now() }; // vain koordinaatit, ei tekstiä
   save(); netTick();
   toast(`📣 Kutsu lähetetty: ${poi.name}`);
 }
@@ -823,7 +830,7 @@ function drawMini() {
     c.fillStyle = '#35d0ff'; c.strokeStyle = '#fff'; c.lineWidth = 2 / miniZoom;
     c.beginPath(); c.arc(x, y, 5.5 / miniZoom, 0, 7); c.fill(); c.stroke();
     if (r.inv) {
-      const t = pois.find((p) => p.key === r.inv.key);
+      const t = r.invPoi;
       if (t) { const [tx, ty] = pt(t.x, t.n); c.strokeStyle = '#ff5ea8'; c.lineWidth = 3 / miniZoom; c.beginPath(); c.arc(tx, ty, pulse / miniZoom, 0, 7); c.stroke(); }
     }
   }

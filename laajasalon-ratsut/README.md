@@ -52,10 +52,10 @@ Peli toimii yksin ilman palvelua. Oikeiden kavereiden löytämiseen tarvitaan oh
 3. Peli: `T` > Kaverit > Yhteysosoite. Taulukkoon syntyvät välilehdet `players` ja `friends`.
 
 **Tietosuojan ja lasten turvallisuuden periaatteet:**
-- Pelissä näkyy vain **satunnainen alias** (esim. "Tuulinen Hylje", ei numeroita). Palvelin hylkää kaiken muun nimen.
+- Pelissä näkyy vain **satunnainen alias** (esim. "Tuulinen Hylje 28": kaksi sanaa ja kaksinumeroinen tunniste). Palvelin hylkää kaiken muun nimen.
 - Oikea henkilö tunnistetaan vain pelin ulkopuolella: kaverit vaihtavat kaverikoodin ja aliaksen siellä, missä he muutenkin viestivät tai soittavat.
 - Kaveruus vaatii molemminpuolisen lisäyksen. Pelaajia ei voi hakea eikä selata, ja palvelin vastaa kaveripyyntöön aina samalla tavalla, joten se ei paljasta koodin olemassaoloa.
-- Chatti on **vain valmiita pikaviestejä** (`C`). Verkon yli kulkee vain viestin numero, ei vapaata tekstiä.
+- Chattiä ei ole, vain valmiita pikaviestejä (`C`), joissa ei ole numeroita. Verkon yli kulkee vain viestin järjestysnumero 0–13 (palvelin hylkää muut), ei tekstiä. Myös kutsu kulkee pelkkinä koordinaatteina, ja vastaanottaja päättelee kohteen nimen omasta datastaan.
 - Sijainti on pelimaailman sijainti (ei GPS) ja näkyy vain molemminpuolisille kavereille. Sijainnin jaon voi kytkeä pois.
 - Kotiosoitteen koordinaatit pysyvät omassa selaimessa eikä niitä jaeta.
 

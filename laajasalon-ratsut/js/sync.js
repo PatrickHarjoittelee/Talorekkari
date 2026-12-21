@@ -29,13 +29,16 @@ export async function api(action, body = {}) {
 const ADJ = ['Nopea', 'Utelias', 'Rohkea', 'Iloinen', 'Hiljainen', 'Tuulinen', 'Kultainen', 'Reipas', 'Utuinen', 'Aurinkoinen', 'Hurja', 'Sininen', 'Punainen', 'Vihreä', 'Pieni', 'Viisas', 'Pirteä', 'Lempeä', 'Kiltti', 'Sulava', 'Rento', 'Hassu', 'Tähtinen', 'Lumoava', 'Salaperäinen', 'Kimmeltävä'];
 const ANI = ['Kettu', 'Pöllö', 'Saukko', 'Hylje', 'Joutsen', 'Siili', 'Kärppä', 'Lokki', 'Ilves', 'Majava', 'Hirvi', 'Orava', 'Kotka', 'Sorsa', 'Jänis', 'Kurki', 'Näätä', 'Peura', 'Susi', 'Karhu', 'Metso', 'Varis', 'Pöllönen', 'Taimen', 'Delfiini', 'Lunni'];
 const pick = (a) => a[crypto.getRandomValues(new Uint8Array(1))[0] % a.length];
-// Pelkät kaksi sanaa, ei numeroita.
-export const randomAlias = () => `${pick(ADJ)} ${pick(ANI)}`;
-export const isAlias = (s) => { const p = String(s || '').split(' '); return p.length === 2 && ADJ.includes(p[0]) && ANI.includes(p[1]); };
+// Kaksi sanaa ja kaksinumeroinen tunniste (10–99). Numeroita ei kuljeteta viesteissä, vain aliaksessa.
+export const randomAlias = () => `${pick(ADJ)} ${pick(ANI)} ${10 + (crypto.getRandomValues(new Uint8Array(1))[0] % 90)}`;
+export const isAlias = (s) => { const p = String(s || '').split(' '); return p.length === 3 && ADJ.includes(p[0]) && ANI.includes(p[1]) && /^[1-9]\d$/.test(p[2]); };
 
 // Valmiit pikaviestit. Verkon yli kulkee vain viestin numero.
+// Viesteissä ei saa olla numeroita eikä vapaata tekstiä (tarkistetaan alla).
 export const PRESETS = [
   'Hei! 👋', 'Missä olet?', 'Tule tänne!', 'Tavataan kioskilla 🍦', 'Mennään ratsastamaan 🐎',
   'Odota hetki', 'Hyvä! 👍', 'Kiitos!', 'Hauskaa peliä! 😊', 'Nähdään myöhemmin',
   'Olen tallilla 🐴', 'Olen rannalla 🏖️', 'Löysin kultaisen hevosenkengän ✨', 'Laukataanko kisa? 🏁',
 ];
+
+if (PRESETS.some((m) => /\d/.test(m))) throw new Error('Pikaviesteissä ei saa olla numeroita');
