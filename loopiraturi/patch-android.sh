@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Customises the generated Android project: microphone permissions, launcher icon and splash colour.
+# Customises the generated Android project: microphone and camera permissions, launcher icon and splash colour.
 set -euo pipefail
 M=android/app/src/main/AndroidManifest.xml
 RES=android/app/src/main/res
 
-for perm in RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
+for perm in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
   if ! grep -q "android.permission.$perm" "$M"; then
     sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$perm\" />\n</manifest>#" "$M"
   fi
 done
-grep -n "uses-permission" "$M"
+if ! grep -q "android.hardware.camera" "$M"; then
+  sed -i 's#</manifest>#    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' "$M"
+fi
+grep -n "uses-permission\|uses-feature" "$M"
 
 # Launcher icon (adaptive + legacy), icon background colour and a plain dark splash background.
 rm -rf "$RES"/drawable-land-* "$RES"/drawable-port-*

@@ -183,6 +183,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .exp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .exp-row select{background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:9px 8px;font-size:14px;font-weight:600;min-width:0}
 .exp-row .tbtn{flex:1 1 140px}
+.stage{display:block;width:100%;aspect-ratio:1;border-radius:11px;background:#071a1c;margin-bottom:10px}
+.mbtn.mvid{flex:none;min-width:48px}
+.mbtn.mvid[aria-pressed="true"]{background:var(--tc);border-color:var(--tc);color:#06201f}
+.mbtn.mvid.has{box-shadow:inset 0 -3px 0 var(--tc)}
 .fx{display:flex;align-items:center;gap:8px;color:var(--muted)}
 .fx-l{flex:none;width:44px;font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 .fx input{flex:1;min-width:0}
@@ -293,11 +297,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     <div class="exp">
       <span class="lab">Vie ja jaa</span>
       <div class="exp-row">
-        <select id="exp-fmt" aria-label="Tiedostomuoto"><option value="mp3">MP3, pieni</option><option value="wav">WAV, häviötön</option></select>
+        <select id="exp-fmt" aria-label="Tiedostomuoto"><option value="mp3">MP3, pieni</option><option value="wav">WAV, häviötön</option><option value="mp4v">MP4-video, pysty</option><option value="mp4s">MP4-video, neliö</option></select>
         <select id="exp-reps" aria-label="Kuinka monta kierrosta viedään"><option value="1">1 kierros</option><option value="2">2 kierrosta</option><option value="4" selected>4 kierrosta</option><option value="8">8 kierrosta</option><option value="song">Koko esitys</option></select>
         <button class="tbtn solid big" id="exp-go" type="button">Vie ja jaa</button>
       </div>
-      <p class="hint">Vienti yhdistää rumpukoneen, soitinraidat ja soivat mikkiraidat yhdeksi tiedostoksi. Puhelimessa jakovalikosta valitaan esimerkiksi WhatsApp tai Facebook. Instagram, YouTube ja TikTok tarvitsevat videon, ja se tulee seuraavassa vaiheessa.</p>
+      <p class="hint">Vienti yhdistää rumpukoneen, soitinraidat ja soivat mikkiraidat yhdeksi tiedostoksi. Puhelimessa jakovalikosta valitaan esimerkiksi WhatsApp tai Facebook. Instagram, YouTube ja TikTok tarvitsevat videon: valitse MP4. Video kuvataan reaaliajassa, joten pidä sovellus auki ja näyttö päällä sen ajan.</p>
     </div>
   </section>
 
@@ -340,6 +344,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 
   <section class="panel" aria-label="Mikkiraidat">
     <div class="head"><h2>Mikkiraidat</h2></div>
+    <canvas class="stage" id="stage" width="540" height="540" hidden aria-label="Videonäkymä"></canvas>
     <div class="mics" id="mics"></div>
     <button class="tbtn madd" id="mic-add" type="button"></button>
   </section>
@@ -405,7 +410,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function defaults() {
     return {
-      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room', drumRev: 0.2, scenes: [null, null, null, null], scene: 0, song: [],
+      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room', drumRev: 0.2, drumVol: 0.9, scenes: [null, null, null, null], scene: 0, song: [],
       scale: 'mollipent', root: 0, oct: 2,
       drums: [row([0, 6, 10]), row([4, 12]), row([0, 2, 4, 6, 8, 10, 12, 14]), row([12])],
       tracks: [
@@ -459,6 +464,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         };
       });
     }
+    d.drumVol = isNum(s.drumVol) ? clamp(s.drumVol, 0, 1) : 0.9;
     d.drumRev = isNum(s.drumRev) ? clamp(s.drumRev, 0, 1) : d.reverb;
     d.scene = (isNum(s.scene) && s.scene >= 0 && s.scene < 4) ? Math.floor(s.scene) : 0;
     d.scenes = [0, 1, 2, 3].map(function (i) { return Array.isArray(s.scenes) ? cleanScene(s.scenes[i]) : null; });
@@ -466,7 +472,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       .map(function (e) { return { s: clamp(Math.floor(e.s), 0, 3), n: clamp(Math.floor(e.n), 1, 16) }; }) : [];
     d.mics = Array.isArray(s.mics) ? s.mics.slice(0, 8).map(function (m) {
       m = m || {};
-      return { hidden: !!m.hidden, vol: isNum(m.vol) ? clamp(m.vol, 0, 1) : 0.9, want: !!m.want, rev: isNum(m.rev) ? clamp(m.rev, 0, 1) : d.reverb };
+      return { hidden: !!m.hidden, vol: isNum(m.vol) ? clamp(m.vol, 0, 1) : 0.9, want: !!m.want, rev: isNum(m.rev) ? clamp(m.rev, 0, 1) : d.reverb, vid: !!m.vid };
     }) : null;
     return d;
   }
@@ -483,7 +489,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function serialize() {
     commitScene();
     var o = JSON.parse(JSON.stringify(state));
-    o.mics = mics.map(function (m) { return { hidden: !!m.hidden, vol: m.vol, want: !!(m.want || m.playing), rev: m.rev }; });
+    o.mics = mics.map(function (m) { return { hidden: !!m.hidden, vol: m.vol, want: !!(m.want || m.playing), rev: m.rev, vid: !!m.wantVid }; });
     return o;
   }
   var saveT = 0;
@@ -580,7 +586,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function buildBus() {
     killBus = ctx.createGain(); killBus.connect(master);
-    drumOut = ctx.createGain(); drumOut.gain.value = 0.9; drumOut.connect(killBus);
+    drumOut = ctx.createGain(); drumOut.gain.value = state.drumVol; drumOut.connect(killBus);
     sendDrum = mkSend(drumOut, state.drumRev);
     clickOut = ctx.createGain(); clickOut.gain.value = 0.5; clickOut.connect(killBus);
     for (var i = 0; i < 4; i++) {
@@ -925,9 +931,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     });
     $('#song-clr').addEventListener('click', function () { if (songRun) return; state.song = []; syncScenes(); persist(); });
     $('#song-play').addEventListener('click', function () { if (songRun) { stopTransport(); say('Esitys pysäytetty.'); } else startSong(); });
-    $('#d-fx').innerHTML = revRow('rummut'); bindRev($('#d-fx'), 'd', 0);
+    $('#d-fx').innerHTML = '<label class="fx"><span class="fx-l">Taso</span><input class="dv" type="range" min="0" max="100" step="1" aria-label="Rumpukoneen taso"><output class="dv-v">90 %</output></label>' + revRow('rummut');
+    bindRev($('#d-fx'), 'd', 0);
+    var dv = $('.dv', $('#d-fx'));
+    function syncDrumVol() { dv.value = Math.round(state.drumVol * 100); $('.dv-v', $('#d-fx')).textContent = dv.value + ' %'; }
+    dv.addEventListener('input', function () {
+      state.drumVol = +dv.value / 100;
+      if (drumOut && ctx) drumOut.gain.setTargetAtTime(state.drumVol, ctx.currentTime, 0.02);
+      syncDrumVol(); persist();
+    });
+    syncers.push(syncDrumVol);
     syncers.push(syncScenes);
     syncers.push(syncRevAll);
+    syncers.push(syncStage);
   }
 
   /* ---------- history ---------- */
@@ -1026,7 +1042,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   var MIC_LIMIT = 8;
   function newMic() {
     return { buf: null, peaks: null, src: null, gain: null, rec: null, playing: false, want: false, startedAt: 0, offset: 0, rate: 1,
-      vol: 0.9, rev: 0.2, send: null, hidden: false, sync: false, bars: 0, phase: 0, recBpm: 96 };
+      vol: 0.9, rev: 0.2, send: null, wantVid: false, vid: null, hidden: false, sync: false, bars: 0, phase: 0, recBpm: 96 };
   }
   var mics = [newMic(), newMic(), newMic()];
   var micBusy = -1;
@@ -1052,6 +1068,190 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     return { time: t, bar: abs / 16 };
   }
 
+  /* ---------- video loops ---------- */
+  var VID_FPS = 15, VID_W = 360, VID_LAT = 0.1;
+  function vidDrop(i) {
+    var m = mics[i];
+    if (m && m.vid) { vidFree(m.vid); m.vid = null; markAudio('v' + i); syncStage(); }
+  }
+  function vidFree(v) { Object.keys(v.bmp).forEach(function (k) { try { v.bmp[k].close(); } catch (e) { /* ignore */ } }); v.bmp = {}; }
+  function vidCapStart(m, r) {
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }).then(function (st) {
+      if (m.rec !== r) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+      var el = document.createElement('video');
+      el.muted = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.srcObject = st;
+      return el.play().then(function () {
+        if (m.rec !== r) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+        r.cam = { stream: st, el: el, last: 0, frames: [], seq: 0, c: document.createElement('canvas'), pending: 0 };
+        syncStage();
+      });
+    }).catch(function () { say('Kamera ei ole käytettävissä. Nauhoitetaan vain ääni. Salli kamera sovelluksen luvista.'); });
+  }
+  function vidCapTick(m) {
+    var r = m.rec, c = r && r.cam;
+    if (!c || !ctx) return;
+    var t = ctx.currentTime;
+    if (t - c.last < 1 / VID_FPS || !c.el.videoWidth || c.el.readyState < 2) return;
+    c.last = t;
+    var cv = c.c;
+    if (!cv.width) { cv.width = VID_W; cv.height = Math.round(VID_W * c.el.videoHeight / c.el.videoWidth); }
+    cv.getContext('2d').drawImage(c.el, 0, 0, cv.width, cv.height);
+    var pos = t - VID_LAT - (r.sync ? r.origin : r.t0), seq = c.seq++;
+    c.pending++;
+    cv.toBlob(function (b) { c.pending--; if (b) c.frames.push({ pos: pos, seq: seq, blob: b }); }, 'image/jpeg', 0.7);
+  }
+  // Turns the captured frames into a ring of slots keyed by loop position.
+  function vidBuild(i, r, L, wrap) {
+    var m = mics[i], c = r.cam;
+    if (!c || !c.frames.length && !c.pending) { vidDrop(i); return; }
+    function wait(n) {
+      if (c.pending > 0 && n < 40) return new Promise(function (res) { setTimeout(res, 50); }).then(function () { return wait(n + 1); });
+    }
+    Promise.resolve(wait(0)).then(function () {
+      var nb = Math.max(1, Math.ceil(L * VID_FPS)), slots = new Array(nb);
+      c.frames.sort(function (a, b) { return a.seq - b.seq; }).forEach(function (f) {
+        var b = Math.floor(f.pos * VID_FPS);
+        if (!wrap && (b < 0 || b >= nb)) return;
+        slots[((b % nb) + nb) % nb] = f.blob;
+      });
+      if (!slots.some(Boolean)) { vidDrop(i); return; }
+      if (m.vid) vidFree(m.vid);
+      m.vid = { fps: VID_FPS, nb: nb, L: L, w: c.c.width, h: c.c.height, slots: slots, bmp: {}, pend: {} };
+      markAudio('v' + i); syncStage();
+      say('Raita M' + (i + 1) + ': video tallennettu.');
+    });
+  }
+  function vidSlot(v, b) {
+    for (var k = 0; k < v.nb; k++) { var ix = ((b - k) % v.nb + v.nb) % v.nb; if (v.slots[ix]) return ix; }
+    return null;
+  }
+  function vidWarm(v, ix) {
+    if (v.bmp[ix] || v.pend[ix] || !v.slots[ix] || typeof createImageBitmap === 'undefined') return;
+    v.pend[ix] = 1;
+    createImageBitmap(v.slots[ix]).then(function (bm) {
+      delete v.pend[ix]; v.bmp[ix] = bm;
+      var keys = Object.keys(v.bmp);
+      if (keys.length > 48) {
+        keys.sort(function (a, b) { var da = Math.abs(a - ix), db = Math.abs(b - ix); return Math.min(db, v.nb - db) - Math.min(da, v.nb - da); });
+        keys.slice(0, keys.length - 40).forEach(function (k) { try { v.bmp[k].close(); } catch (e) { /* ignore */ } delete v.bmp[k]; });
+      }
+    }).catch(function () { delete v.pend[ix]; });
+  }
+  function vidFrame(v, sec) {
+    var b = Math.floor((sec % v.L) * v.fps) % v.nb, ix = vidSlot(v, b);
+    if (ix === null) return null;
+    vidWarm(v, ix);
+    for (var k = 1; k <= 4; k++) vidWarm(v, (ix + k) % v.nb);
+    if (v.bmp[ix]) v.last = v.bmp[ix];
+    return v.last && !v.last.closed ? v.last : null;
+  }
+  function stageItems() {
+    var items = [];
+    mics.forEach(function (m, i) {
+      if (m.hidden) return;
+      var col = C['m' + (i % 8 + 1)];
+      if (m.rec && m.rec.cam && m.rec.cam.el.videoWidth) {
+        var el = m.rec.cam.el;
+        items.push({ img: el, iw: el.videoWidth, ih: el.videoHeight, color: C.rec, label: 'M' + (i + 1) + ' REC' });
+      } else if (m.vid) {
+        var bm = vidFrame(m.vid, m.playing ? micPosSec(i) : 0);
+        if (bm) items.push({ img: bm, iw: bm.width, ih: bm.height, color: col, label: 'M' + (i + 1), dim: !m.playing });
+      }
+    });
+    return items;
+  }
+  function stageDraw(cv, W, H, items, beat) {
+    var g = cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#071a1c'; g.fillRect(0, 0, W, H);
+    var foot = Math.round(H * 0.07), area = H - foot, n = items.length;
+    g.textBaseline = 'alphabetic';
+    if (!n) {
+      g.textAlign = 'center'; g.fillStyle = 'rgba(244,240,230,.85)'; g.font = '700 ' + Math.round(W * 0.075) + 'px sans-serif';
+      g.fillText('Loop Rituals', W / 2, area / 2);
+    } else {
+      var cols = n <= 2 ? 1 : 2, rows = Math.ceil(n / cols), gap = Math.max(4, Math.round(W * 0.012));
+      var tw = (W - gap * (cols + 1)) / cols, th = (area - gap * (rows + 1)) / rows;
+      items.forEach(function (it, k) {
+        var c = k % cols, r = Math.floor(k / cols), x = gap + c * (tw + gap), y = gap + r * (th + gap);
+        if (cols === 2 && n % 2 === 1 && k === n - 1) x = (W - tw) / 2;
+        g.save(); g.beginPath(); g.rect(x, y, tw, th); g.clip();
+        g.fillStyle = '#0a2325'; g.fillRect(x, y, tw, th);
+        var sc = Math.max(tw / it.iw, th / it.ih), dw = it.iw * sc, dh = it.ih * sc;
+        g.globalAlpha = it.dim ? 0.55 : 1;
+        try { g.drawImage(it.img, x + (tw - dw) / 2, y + (th - dh) / 2, dw, dh); } catch (e) { /* frame not ready */ }
+        g.globalAlpha = 1;
+        g.restore();
+        g.lineWidth = Math.max(3, W * 0.006); g.strokeStyle = it.color; g.strokeRect(x, y, tw, th);
+        g.textAlign = 'left'; g.font = '700 ' + Math.max(11, Math.round(W * 0.03)) + 'px sans-serif';
+        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x + 6, y + th - Math.round(W * 0.06), g.measureText(it.label).width + 12, Math.round(W * 0.05));
+        g.fillStyle = it.color; g.fillText(it.label, x + 12, y + th - Math.round(W * 0.022));
+      });
+    }
+    g.textAlign = 'left'; g.fillStyle = 'rgba(143,179,172,.95)'; g.font = '700 ' + Math.max(10, Math.round(foot * 0.42)) + 'px sans-serif';
+    g.fillText('LOOP RITUALS', Math.round(W * 0.03), H - Math.round(foot * 0.32));
+    for (var q = 0; q < 4; q++) {
+      g.fillStyle = q === beat ? '#f4b73a' : 'rgba(143,179,172,.3)';
+      g.beginPath(); g.arc(W - Math.round(W * 0.05) - (3 - q) * Math.round(foot * 0.55), H - foot / 2, Math.round(foot * 0.17), 0, 6.2832); g.fill();
+    }
+  }
+  var stageCv = null;
+  function syncStage() {
+    stageCv = stageCv || $('#stage');
+    if (!stageCv) return;
+    var on = mics.some(function (m) { return !m.hidden && (m.vid || m.wantVid || (m.rec && m.rec.cam)); });
+    stageCv.hidden = !on;
+    dirty = true;
+  }
+  function drawStagePreview(pos) {
+    if (!stageCv || stageCv.hidden) return;
+    var beat = playing ? Math.floor((pos % 16) / 4) : -1;
+    stageDraw(stageCv, stageCv.width, stageCv.height, stageItems(), beat);
+  }
+  var lastSeg = [], lastOn = {};
+  // Real-time video render of the finished mix: the stage canvas is recorded together with the rendered audio.
+  function renderVideo(buf, W, H, onProg) {
+    return new Promise(function (resolve, reject) {
+      if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { reject(new Error('Videon vienti ei toimi tässä laitteessa.')); return; }
+      var mimes = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+      var mime = mimes.filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+      if (!mime) { reject(new Error('Videon vienti ei toimi tässä laitteessa.')); return; }
+      ensureAudio();
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var dest = ctx.createMediaStreamDestination(), src = ctx.createBufferSource();
+      src.buffer = buf; src.connect(dest);
+      var stream = cv.captureStream(30);
+      dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+      var rec, chunks = [];
+      try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3500000, audioBitsPerSecond: 160000 }); } catch (e) { reject(e); return; }
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onerror = function (e) { reject((e && e.error) || new Error('Videon tallennus epäonnistui.')); };
+      rec.onstop = function () { resolve(new Blob(chunks, { type: (rec.mimeType || mime).split(';')[0] })); };
+      var sd = stepDur();
+      function items(tm) {
+        var out = [], j = 0;
+        for (var q = 0; q < lastSeg.length; q++) if (lastSeg[q].t <= tm + 1e-6) j = q;
+        mics.forEach(function (m, i) {
+          if (m.hidden || !m.vid || !lastOn[i] || !lastOn[i][j]) return;
+          var rate = m.sync ? state.bpm / m.recBpm : 1;
+          var bm = vidFrame(m.vid, tm * rate);
+          if (bm) out.push({ img: bm, iw: bm.width, ih: bm.height, color: C['m' + (i % 8 + 1)], label: 'M' + (i + 1) });
+        });
+        return out;
+      }
+      stageDraw(cv, W, H, items(0), 0);
+      rec.start(250);
+      var t0 = ctx.currentTime + 0.15; src.start(t0);
+      var timer = setInterval(function () {
+        var tm = ctx.currentTime - t0;
+        if (tm >= buf.duration) { clearInterval(timer); setTimeout(function () { try { rec.stop(); } catch (e) { reject(e); } }, 250); return; }
+        tm = Math.max(0, tm);
+        stageDraw(cv, W, H, items(tm), Math.floor(tm / sd / 4) % 4);
+        if (onProg) onProg(tm, buf.duration);
+      }, 33);
+    });
+  }
+
   // Time of the start of the drum machine's current loop.
   function loopOrigin() {
     var e = stepLog[stepLog.length - 1];
@@ -1059,6 +1259,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function micTeardown(r) {
     r.sp.onaudioprocess = null;
+    if (r.cam) r.cam.stream.getTracks().forEach(function (t) { t.stop(); });
     try { r.src.disconnect(); r.sp.disconnect(); r.silent.disconnect(); } catch (e) { /* already disconnected */ }
     r.stream.getTracks().forEach(function (t) { t.stop(); });
   }
@@ -1105,6 +1306,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       };
       src.connect(sp); sp.connect(silent); silent.connect(ctx.destination);
       m.rec = r;
+      if (m.wantVid) vidCapStart(m, r);
       say(r.sync ? 'Nauhoitus alkoi heti. Silmukan pituus on ' + r.N + ' tahtia. Lopeta päättää sen heti.' :
         'Nauhoitus raidalle M' + (i + 1) + '. Paina Lopeta, kun olet valmis.');
       syncMic(i);
@@ -1140,6 +1342,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     for (var k = 0; k < fade; k++) { var g = k / fade; ch[k] *= g; ch[r.n - 1 - k] *= g; }
     m.buf = buf; m.peaks = computePeaks(buf, 600); m.raw = null; m.offset = 0; m.sync = false; m.bars = 0;
     markAudio('m' + i);
+    vidBuild(i, r, buf.duration, false);
     micPlay(i);
     say('Raita M' + (i + 1) + ' silmukoi nyt, ' + buf.duration.toFixed(1) + ' s.');
     syncMic(i);
@@ -1192,6 +1395,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     m.offset = 0;
     m.sync = true; m.bars = N; m.recBpm = r.bpm; m.phase = 0;
     markAudio('m' + i);
+    vidBuild(i, r, N * bd, true);
     if (playing && stepLog.length) {
       var when = ctx.currentTime + 0.03;
       micPlay(i, when, (when - loopOrigin()) / (16 * stepDur()));
@@ -1245,6 +1449,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     micAbort(i); micPause(i);
     var m = mics[i];
     m.buf = null; m.peaks = null; m.raw = null; m.offset = 0; m.sync = false; m.bars = 0; m.want = false;
+    vidDrop(i);
     markAudio('m' + i);
     syncMic(i);
     say('Nauhoitus poistettu raidalta M' + (i + 1) + '.');
@@ -1393,6 +1598,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
           '<div class="mic-btns">' +
           '<button class="mbtn rec" type="button" aria-pressed="false">' + icoRec + '<span>Nauhoita</span></button>' +
           '<button class="mbtn mplay" type="button" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg><span>Soita</span></button>' +
+          '<button class="mbtn mvid" type="button" aria-pressed="false" aria-label="Kuvaa video, mikkiraita ' + (i + 1) + '" title="Kuvaa video samalla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11a1 1 0 0 1 1 1v3.5l4-2.5v8l-4-2.5V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/></svg></button>' +
           '<button class="mbtn clr" type="button" aria-label="Poista nauhoitus, mikkiraita ' + (i + 1) + '" title="Poista nauhoitus" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z"/></svg></button></div>';
         host.appendChild(el);
         micEls[i] = el; micCv[i] = $('canvas', el);
@@ -1406,6 +1612,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         $('.rec', el).addEventListener('click', function () { if (mics[i].rec) micStop(i); else micStart(i); });
         $('.mplay', el).addEventListener('click', function () { micToggle(i); });
         $('.clr', el).addEventListener('click', function () { micClear(i); });
+        $('.mvid', el).addEventListener('click', function () {
+          if (mics[i].rec) return;
+          mics[i].wantVid = !mics[i].wantVid; syncMic(i); syncStage();
+          say(mics[i].wantVid ? 'Seuraava nauhoitus kuvaa videon kameralla.' : 'Seuraava nauhoitus on vain ääntä.');
+        });
         $('.mclose', el).addEventListener('click', function () { micClose(i); });
         $('.v', el).value = mics[i].vol;
         el.hidden = !!mics[i].hidden;
@@ -1433,6 +1644,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>' :
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>';
     cb.disabled = !m.buf && !recording;
+    var vb = $('.mvid', el);
+    vb.setAttribute('aria-pressed', String(!!m.wantVid)); vb.disabled = recording;
+    vb.classList.toggle('has', !!m.vid);
     dirty = true;
     touchProject();
   }
@@ -1536,6 +1750,13 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       if (!sample) return null;
       return { k: 's', name: sample.name, sr: sample.buf.sampleRate, data: sample.buf.getChannelData(0).slice() };
     }
+    if (k.charAt(0) === 'v') {
+      var vm = mics[+k.slice(1)], v = vm && vm.vid;
+      if (!v || vm.hidden) return null;
+      var fr = [];
+      v.slots.forEach(function (b, ix) { if (b) fr.push([ix, b]); });
+      return { k: k, kind: 'vid', fps: v.fps, nb: v.nb, L: v.L, w: v.w, h: v.h, frames: fr };
+    }
     var m = mics[+k.slice(1)];
     if (!m || !m.buf || m.hidden) return null;
     if (m.sync && m.raw) return { k: k, kind: 'sync', bars: m.bars, phase: m.phase, recBpm: m.recBpm, raw: m.raw };
@@ -1593,7 +1814,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     while (mics.length < n) mics.push(newMic());
     mics.forEach(function (m, i) {
       var l = list && list[i];
-      m.hidden = !!(l && l.hidden); m.vol = l ? l.vol : 0.9; m.want = !!(l && l.want); m.rev = (l && isNum(l.rev)) ? l.rev : 0.2;
+      m.hidden = !!(l && l.hidden); m.vol = l ? l.vol : 0.9; m.want = !!(l && l.want); m.rev = (l && isNum(l.rev)) ? l.rev : 0.2; m.wantVid = !!(l && l.vid);
     });
   }
   function resetSession() {
@@ -1614,6 +1835,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       buf = ctx.createBuffer(1, a.data.length, a.sr); buf.getChannelData(0).set(a.data);
       sample = { buf: buf, peaks: computePeaks(buf, 600), name: a.name };
       syncLane(3);
+      return;
+    }
+    if (a.k.charAt(0) === 'v') {
+      var vmi = mics[+a.k.slice(1)];
+      if (!vmi) return;
+      var slots = new Array(a.nb);
+      a.frames.forEach(function (f) { slots[f[0]] = f[1]; });
+      vmi.vid = { fps: a.fps, nb: a.nb, L: a.L, w: a.w, h: a.h, slots: slots, bmp: {}, pend: {} };
+      syncStage();
       return;
     }
     var i = +a.k.slice(1), m = mics[i];
@@ -1741,7 +1971,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       var ch = noiseBuf.getChannelData(0);
       for (i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
       killBus = off.createGain(); killBus.connect(master);
-      drumOut = off.createGain(); drumOut.gain.value = 0.9; drumOut.connect(killBus);
+      drumOut = off.createGain(); drumOut.gain.value = state.drumVol; drumOut.connect(killBus);
       mkSend(drumOut, state.drumRev);
       clickOut = off.createGain(); clickOut.connect(killBus);
       for (i = 0; i < 4; i++) {
@@ -1752,6 +1982,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       }
       skip = new Set(); state.click = false;
       var segT = [], at = 0;
+      lastOn = {}; lastSeg = segT;
       segs.forEach(function (g) {
         if (g.sc) loadSceneData(g.sc);
         segT.push({ t: at * sd, x: g.sc ? g.sc.x : null });
@@ -1763,6 +1994,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         if (!m.buf || m.hidden) return;
         var mi = mics.indexOf(m);
         var onAt = segT.map(function (q) { return (q.x && typeof q.x[mi] === 'boolean') ? q.x[mi] : !!(m.playing || m.want); });
+        lastOn[mi] = onAt;
         if (!onAt.some(Boolean)) return;
         var g = off.createGain(); g.connect(master); mkSend(g, m.rev);
         segT.forEach(function (q, j) { g.gain.setValueAtTime(onAt[j] ? m.vol : 0, q.t); });
@@ -1849,12 +2081,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     exporting = true; $('#exp-go').disabled = true;
     ensureAudio();
     say('Yhdistetään raitoja…');
+    var isVid = fmt === 'mp4v' || fmt === 'mp4s';
     renderMix(reps, plan).then(function (buf) {
+      if (isVid) {
+        var W = fmt === 'mp4v' ? 540 : 720, H = fmt === 'mp4v' ? 960 : 720;
+        return renderVideo(buf, W, H, function (t, d) { say('Kuvataan videota… ' + Math.floor(t) + ' / ' + Math.ceil(d) + ' s. Pidä sovellus auki.'); })
+          .then(function (blob) { return { blob: blob, ext: /mp4/.test(blob.type) ? 'mp4' : 'webm' }; });
+      }
       say('Koodataan ' + fmt.toUpperCase() + '…');
-      return new Promise(function (r) { setTimeout(r, 30); }).then(function () { return fmt === 'mp3' ? encodeMp3(buf) : encodeWav(buf); });
-    }).then(function (blob) {
-      return deliver(blob, fileBase() + '.' + fmt).then(function (how) {
-        say(how === 'shared' ? 'Jakovalikko avattu.' : (how === 'saved' ? 'Tiedosto tallennettu.' : 'Tiedosto ladattu.'));
+      return new Promise(function (r) { setTimeout(r, 30); }).then(function () { return { blob: fmt === 'mp3' ? encodeMp3(buf) : encodeWav(buf), ext: fmt }; });
+    }).then(function (o) {
+      return deliver(o.blob, fileBase() + '.' + o.ext).then(function (how) {
+        say((how === 'shared' ? 'Jakovalikko avattu.' : (how === 'saved' ? 'Tiedosto tallennettu.' : 'Tiedosto ladattu.')) +
+          (o.ext === 'webm' ? ' Tämä laite osasi tehdä vain WebM-videon, ei MP4:ää.' : ''));
       });
     }).catch(function (err) {
       var msg = String((err && (err.message || err.code)) || '');
@@ -2145,10 +2384,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       }
       lastLed = ledKey;
     }
+    mics.forEach(function (m) { if (m.rec && m.rec.cam) vidCapTick(m); });
     var micLive = mics.some(function (m) { return m.playing || m.rec; });
     if (playing || micLive || dirty) {
       for (var k = 0; k < 4; k++) drawStrip(k, pos);
       for (var q = 0; q < mics.length; q++) drawMic(q);
+      drawStagePreview(pos);
       dirty = false;
     }
     requestAnimationFrame(frame);
