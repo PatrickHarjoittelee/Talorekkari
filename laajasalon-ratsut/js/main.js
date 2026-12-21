@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { loadData, WORLD, project, unproject, BBOX } from './geo.js';
 import { buildWorld } from './world.js';
-import { createHorse, gaitOf, GAIT_NAME, BREEDS, FACE_NAMES, SOCK_NAMES, BODY_NAMES, MANES, MANE_NAMES, DEFAULT_LOOK, decodeLook, encodeLook, randomLook } from './horse.js';
+import { createHorse, gaitOf, GAIT_NAME, BREEDS, FACE_NAMES, SOCK_NAMES, BODY_NAMES, PAT_NAMES, MANES, MANE_NAMES, DEFAULT_LOOK, decodeLook, encodeLook, randomLook } from './horse.js';
 import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe, makeBeacon } from './models.js';
 import { api, syncEnabled, getApiUrl, setApiUrl, newIdentity, randomAlias, isAlias, PRESETS } from './sync.js';
 
@@ -744,7 +744,7 @@ function renderPreview(cv, coat, look) {
     rt.texture.colorSpace = THREE.SRGBColorSpace;
     prev = { sc, cam, rt, buf: new Uint8Array(W * Hh * 4), horse: null };
   }
-  if (prev.horse) { prev.sc.remove(prev.horse.group); prev.horse.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
+  if (prev.horse) { prev.sc.remove(prev.horse.group); prev.horse.group.traverse((o) => { o.geometry?.dispose(); }); }
   prev.horse = createHorse({ coat, look, withRider: false });
   prev.horse.group.rotation.y = 0;
   prev.sc.add(prev.horse.group);
@@ -786,6 +786,7 @@ function horseEditor(withName) {
     row('Otsa', FACE_NAMES, 'face');
     row('Jalat', SOCK_NAMES, 'socks');
     row('Kuvio', BODY_NAMES, 'body');
+    row('Väritys', PAT_NAMES, 'pat');
     row('Harjan ja hännän väri', MANES, 'mane', true);
     refresh();
   };

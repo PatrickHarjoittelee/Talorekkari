@@ -105,7 +105,7 @@ function sync_(req) {
     inv.t ? num_(inv.x, 20000) : '', inv.t ? num_(inv.n, 20000) : '', inv.t ? num_(inv.t, 4e12) : '', // kutsu = vain koordinaatit, ei tekstiä
     msgOk ? msg.i : '', msgOk ? num_(msg.t, 4e12) : '',
     now, share ? 1 : 0,
-    (Number.isInteger(req.look) && req.look >= 0 && req.look < 4096) ? req.look : 0, // rotu ja merkit pienenä lukuna
+    (Number.isInteger(req.look) && req.look >= 0 && req.look < 16384) ? req.look : 0, // rotu ja merkit pienenä lukuna
   ];
   if (a.p) sh.getRange(a.p.rowIndex, 1, 1, row.length).setValues([row]);
   else sh.appendRow(row);
