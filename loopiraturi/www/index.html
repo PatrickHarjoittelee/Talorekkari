@@ -183,6 +183,23 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .exp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .exp-row select{background:var(--inset);border:1px solid var(--line);border-radius:8px;padding:9px 8px;font-size:14px;font-weight:600;min-width:0}
 .exp-row .tbtn{flex:1 1 140px}
+.fx{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.fx-l{flex:none;width:44px;font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.fx input{flex:1;min-width:0}
+.fx-v{flex:none;width:40px;text-align:right;font-family:var(--font-mono);font-size:12px}
+#d-fx{margin-top:10px}
+.scenes{display:flex;gap:8px;margin:6px 0 12px}
+.scn{flex:1;min-height:46px;border-radius:10px;border:2px solid color-mix(in srgb,var(--c) 55%,var(--line));background:color-mix(in srgb,var(--c) 12%,var(--inset));color:var(--ink);font-size:18px;font-weight:700}
+.scn.on{background:var(--c);border-color:var(--c);color:#06201f}
+.scn.empty{border-style:dashed;opacity:.6}
+.scn.next{animation:blink .7s steps(2) infinite}
+.scn:disabled{opacity:.7}
+@keyframes blink{50%{box-shadow:0 0 0 3px var(--c)}}
+.chain{display:flex;flex-wrap:wrap;gap:6px;min-height:36px;margin:6px 0 12px;align-items:center}
+.chain .none{color:var(--muted);font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 2px 2px 12px;border-radius:999px;border:1px solid var(--c);background:color-mix(in srgb,var(--c) 16%,var(--inset));font-size:14px;font-weight:600}
+.chip.now{background:var(--c);color:#06201f}
+.chip button{min-width:32px;min-height:32px;border-radius:50%;border:0;background:transparent;color:inherit;font-size:18px}
 .madd{width:100%;height:44px;margin-top:8px;border-style:dashed;font-size:15px}
 .mbtn.clr{flex:none;width:46px;padding:0}
 
@@ -242,9 +259,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <div><span class="lab">Klik</span><div class="seg" id="seg-click"></div></div>
     </div>
     <div class="latbox">
-      <div class="lat-top"><span class="lab">Kaiku</span><output id="rev-val" for="rev">20 %</output></div>
+      <div class="lat-top"><span class="lab">Kaiku kaikille</span><output id="rev-val" for="rev">20 %</output></div>
       <div class="lat-row">
-        <input type="range" id="rev" min="0" max="100" step="1" value="20" aria-label="Kaiun määrä">
+        <input type="range" id="rev" min="0" max="100" step="1" value="20" aria-label="Kaiun määrä kaikille raidoille">
         <div class="seg" id="seg-rev"></div>
       </div>
     </div>
@@ -277,11 +294,29 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <span class="lab">Vie ja jaa</span>
       <div class="exp-row">
         <select id="exp-fmt" aria-label="Tiedostomuoto"><option value="mp3">MP3, pieni</option><option value="wav">WAV, häviötön</option></select>
-        <select id="exp-reps" aria-label="Kuinka monta kierrosta viedään"><option value="1">1 kierros</option><option value="2">2 kierrosta</option><option value="4" selected>4 kierrosta</option><option value="8">8 kierrosta</option></select>
+        <select id="exp-reps" aria-label="Kuinka monta kierrosta viedään"><option value="1">1 kierros</option><option value="2">2 kierrosta</option><option value="4" selected>4 kierrosta</option><option value="8">8 kierrosta</option><option value="song">Koko esitys</option></select>
         <button class="tbtn solid big" id="exp-go" type="button">Vie ja jaa</button>
       </div>
       <p class="hint">Vienti yhdistää rumpukoneen, soitinraidat ja soivat mikkiraidat yhdeksi tiedostoksi. Puhelimessa jakovalikosta valitaan esimerkiksi WhatsApp tai Facebook. Instagram, YouTube ja TikTok tarvitsevat videon, ja se tulee seuraavassa vaiheessa.</p>
     </div>
+  </section>
+
+  <section class="panel" aria-label="Esitys">
+    <div class="head"><h2>Esitys</h2>
+      <div class="tools"><button class="tbtn solid" id="song-play" type="button" aria-pressed="false">Soita esitys</button></div>
+    </div>
+    <p class="legend">Tee loopista kappale: rakenna enintään neljä osaa ja järjestä ne esitykseksi.</p>
+    <span class="lab">Osa, jota muokkaat</span>
+    <div class="scenes" id="scenes"></div>
+    <span class="lab">Esityksen kulku</span>
+    <div class="chain" id="chain"></div>
+    <div class="exp-row">
+      <select id="song-s" aria-label="Lisättävä osa"></select>
+      <select id="song-n" aria-label="Kierrosten määrä"></select>
+      <button class="tbtn" id="song-add" type="button">+ Lisää</button>
+      <button class="tbtn" id="song-clr" type="button">Tyhjennä</button>
+    </div>
+    <p class="hint" id="song-info"></p>
   </section>
 
   <section class="panel" aria-label="Rumpukone">
@@ -293,6 +328,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     </div>
     <p class="legend">BD jalkarumpu &middot; SD virveli &middot; HH hi-hat &middot; CP taps</p>
     <div class="drows" id="drows"></div>
+    <div id="d-fx"></div>
   </section>
 
   <section class="panel" aria-label="Raidat">
@@ -369,18 +405,31 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function defaults() {
     return {
-      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room',
+      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room', drumRev: 0.2, scenes: [null, null, null, null], scene: 0, song: [],
       scale: 'mollipent', root: 0, oct: 2,
       drums: [row([0, 6, 10]), row([4, 12]), row([0, 2, 4, 6, 8, 10, 12, 14]), row([12])],
       tracks: [
-        { inst: 'bass', vol: 0.8, mute: false, events: demoBass() },
-        { inst: 'pluck', vol: 0.7, mute: false, events: [] },
-        { inst: 'pad', vol: 0.6, mute: false, events: [] },
-        { inst: 'sample', vol: 0.9, mute: false, events: [] }
+        { inst: 'bass', vol: 0.8, rev: 0.2, mute: false, events: demoBass() },
+        { inst: 'pluck', vol: 0.7, rev: 0.2, mute: false, events: [] },
+        { inst: 'pad', vol: 0.6, rev: 0.2, mute: false, events: [] },
+        { inst: 'sample', vol: 0.9, rev: 0.2, mute: false, events: [] }
       ]
     };
   }
   function validEv(e) { return e && isNum(e.pos) && isNum(e.midi) && isNum(e.dur) && e.pos >= 0 && e.pos < 64; }
+  function cleanScene(o) {
+    if (!o || typeof o !== 'object') return null;
+    if (!(Array.isArray(o.d) && o.d.length === 4 && o.d.every(function (r) { return Array.isArray(r) && r.length === 16; }))) return null;
+    var t = Array.isArray(o.t) ? o.t : [];
+    return {
+      d: o.d.map(function (r) { return r.map(function (x) { return x ? 1 : 0; }); }),
+      t: [0, 1, 2, 3].map(function (i) {
+        var q = t[i] || {};
+        return { e: (i < 3 && Array.isArray(q.e)) ? q.e.filter(validEv).slice(0, 512).map(function (e) { return { pos: e.pos, midi: e.midi, dur: e.dur }; }) : [], m: !!q.m };
+      }),
+      x: Array.isArray(o.x) ? o.x.slice(0, 8).map(function (b) { return !!b; }) : []
+    };
+  }
   function sanitize(s) {
     var d = defaults();
     if (!s || typeof s !== 'object') return d;
@@ -404,14 +453,20 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         return {
           inst: (i < 3 && INSTS[o.inst]) ? o.inst : t.inst,
           vol: isNum(o.vol) ? clamp(o.vol, 0, 1) : t.vol,
+          rev: isNum(o.rev) ? clamp(o.rev, 0, 1) : d.reverb,
           mute: !!o.mute,
           events: (i < 3 && Array.isArray(o.events)) ? o.events.filter(validEv).slice(0, 512).map(function (e) { return { pos: e.pos, midi: e.midi, dur: e.dur }; }) : t.events
         };
       });
     }
+    d.drumRev = isNum(s.drumRev) ? clamp(s.drumRev, 0, 1) : d.reverb;
+    d.scene = (isNum(s.scene) && s.scene >= 0 && s.scene < 4) ? Math.floor(s.scene) : 0;
+    d.scenes = [0, 1, 2, 3].map(function (i) { return Array.isArray(s.scenes) ? cleanScene(s.scenes[i]) : null; });
+    d.song = Array.isArray(s.song) ? s.song.slice(0, 24).filter(function (e) { return e && isNum(e.s) && isNum(e.n); })
+      .map(function (e) { return { s: clamp(Math.floor(e.s), 0, 3), n: clamp(Math.floor(e.n), 1, 16) }; }) : [];
     d.mics = Array.isArray(s.mics) ? s.mics.slice(0, 8).map(function (m) {
       m = m || {};
-      return { hidden: !!m.hidden, vol: isNum(m.vol) ? clamp(m.vol, 0, 1) : 0.9, want: !!m.want };
+      return { hidden: !!m.hidden, vol: isNum(m.vol) ? clamp(m.vol, 0, 1) : 0.9, want: !!m.want, rev: isNum(m.rev) ? clamp(m.rev, 0, 1) : d.reverb };
     }) : null;
     return d;
   }
@@ -426,8 +481,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   var skip = new Set();
 
   function serialize() {
+    commitScene();
     var o = JSON.parse(JSON.stringify(state));
-    o.mics = mics.map(function (m) { return { hidden: !!m.hidden, vol: m.vol, want: !!(m.want || m.playing) }; });
+    o.mics = mics.map(function (m) { return { hidden: !!m.hidden, vol: m.vol, want: !!(m.want || m.playing), rev: m.rev }; });
     return o;
   }
   var saveT = 0;
@@ -444,7 +500,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   var ctx = null, master, killBus, drumOut, clickOut, noiseBuf;
   var trackOut = [null, null, null, null];
 
-  var reverbWet = null, reverbConv = null;
+  var reverbConv = null, sendDrum = null, sendT = [null, null, null, null];
   var REV_SIZES = { room: { sec: 1.3, decay: 3 }, hall: { sec: 2.8, decay: 2.2 } };
   function makeImpulse(c, size) {
     var cfg = REV_SIZES[size] || REV_SIZES.room, sr = c.sampleRate, len = Math.floor(cfg.sec * sr), b = c.createBuffer(2, len, sr);
@@ -460,15 +516,54 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     var comp = c.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
     var conv = c.createConvolver(); conv.buffer = makeImpulse(c, state.reverbSize);
-    var wet = c.createGain(); wet.gain.value = state.reverb * 0.7;
-    m.connect(comp); m.connect(conv); conv.connect(wet); wet.connect(comp); comp.connect(c.destination);
-    if (live) { reverbConv = conv; reverbWet = wet; }
+    var wet = c.createGain(); wet.gain.value = 0.7;
+    var revIn = c.createGain();
+    m.connect(comp); revIn.connect(conv); conv.connect(wet); wet.connect(comp); comp.connect(c.destination);
+    m.revIn = revIn;
+    if (live) reverbConv = conv;
     return m;
   }
   function syncReverb() {
     $('#rev').value = Math.round(state.reverb * 100);
     $('#rev-val').textContent = Math.round(state.reverb * 100) + ' %';
-    if (reverbWet && ctx) reverbWet.gain.setTargetAtTime(state.reverb * 0.7, ctx.currentTime, 0.03);
+    syncRevAll();
+  }
+  // Per-channel reverb: every channel has its own send into the shared reverb bus.
+  function mkSend(node, amt) {
+    var g = ctx.createGain(); g.gain.value = amt;
+    node.connect(g); g.connect(master.revIn);
+    return g;
+  }
+  var revUI = {};
+  function revOf(kind, i) { return kind === 'd' ? state.drumRev : kind === 't' ? state.tracks[i].rev : mics[i].rev; }
+  function revNode(kind, i) { return kind === 'd' ? sendDrum : kind === 't' ? sendT[i] : (mics[i] && mics[i].send); }
+  function setRev(kind, i, v) {
+    if (kind === 'd') state.drumRev = v; else if (kind === 't') state.tracks[i].rev = v; else mics[i].rev = v;
+    var g = revNode(kind, i);
+    if (g && ctx) g.gain.setTargetAtTime(v, ctx.currentTime, 0.03);
+  }
+  function syncRevAll() {
+    var i, g;
+    if (ctx) {
+      if (sendDrum) sendDrum.gain.value = state.drumRev;
+      for (i = 0; i < 4; i++) if (sendT[i]) sendT[i].gain.value = state.tracks[i].rev;
+      mics.forEach(function (m) { if (m.send) m.send.gain.value = m.rev; });
+    }
+    Object.keys(revUI).forEach(function (k) {
+      var u = revUI[k];
+      if (!u.el.isConnected || (u.kind === 'm' && !mics[u.i])) return;
+      var v = Math.round(revOf(u.kind, u.i) * 100);
+      u.inp.value = v; u.out.textContent = v + ' %';
+    });
+  }
+  function revRow(label) {
+    return '<label class="fx"><span class="fx-l">Kaiku</span><input class="rv" type="range" min="0" max="100" step="1" aria-label="Kaiku, ' + label + '"><output class="fx-v">0 %</output></label>';
+  }
+  function bindRev(el, kind, i) {
+    var inp = $('.rv', el), out = $('.fx-v', el);
+    revUI[kind + i] = { el: el, kind: kind, i: i, inp: inp, out: out };
+    var v = Math.round(revOf(kind, i) * 100); inp.value = v; out.textContent = v + ' %';
+    inp.addEventListener('input', function () { setRev(kind, i, +inp.value / 100); out.textContent = inp.value + ' %'; persist(); });
   }
   function ensureAudio() {
     if (!ctx) {
@@ -486,10 +581,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function buildBus() {
     killBus = ctx.createGain(); killBus.connect(master);
     drumOut = ctx.createGain(); drumOut.gain.value = 0.9; drumOut.connect(killBus);
+    sendDrum = mkSend(drumOut, state.drumRev);
     clickOut = ctx.createGain(); clickOut.gain.value = 0.5; clickOut.connect(killBus);
     for (var i = 0; i < 4; i++) {
       trackOut[i] = ctx.createGain();
       trackOut[i].connect(killBus);
+      sendT[i] = mkSend(trackOut[i], state.tracks[i].rev);
       applyGain(i, true);
     }
   }
@@ -503,6 +600,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function killSound() {
     if (!ctx) return;
     killBus.disconnect();
+    if (sendDrum) try { sendDrum.disconnect(); } catch (e) { /* gone */ }
+    sendT.forEach(function (g) { if (g) try { g.disconnect(); } catch (e) { /* gone */ } });
     buildBus();
   }
 
@@ -601,6 +700,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 
   /* ---------- transport ---------- */
   var playing = false, timer = null, nextTime = 0, curStep = 0, loopNo = 0, stepLog = [], absStep = 0;
+  var songRun = null, songHalt = false, pendingScene = -1;
   function total() { return state.bars * 16; }
   function stepDur() { return 60 / state.bpm / 4; }
 
@@ -631,8 +731,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     }
   }
   function scheduler() {
+    if (songHalt) return;
     while (nextTime < ctx.currentTime + 0.12) {
-      if (curStep >= total()) { curStep = 0; loopNo++; skip.clear(); }
+      if (curStep >= total()) {
+        curStep = 0; loopNo++; skip.clear();
+        if (loopBoundary(nextTime, absStep / 16)) return;
+      }
       scheduleStep(curStep, nextTime);
       stepLog.push({ step: curStep, time: nextTime, abs: absStep });
       absStep++;
@@ -644,7 +748,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function startTransport() {
     ensureAudio();
     if (playing) return;
-    playing = true; curStep = 0; loopNo = 0; stepLog = []; absStep = 0; skip.clear();
+    playing = true; songHalt = false; curStep = 0; loopNo = 0; stepLog = []; absStep = 0; skip.clear();
     nextTime = ctx.currentTime + 0.06;
     timer = setInterval(scheduler, 25);
     scheduler();
@@ -655,10 +759,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     if (!playing) return;
     playing = false;
     clearInterval(timer); timer = null; stepLog = [];
+    songRun = null; songHalt = false; pendingScene = -1;
     killSound();
     mics.forEach(function (m, j) { if (m.sync && m.playing) micPause(j, true); });
     passSnap = false;
-    syncPlay();
+    syncPlay(); syncScenes();
     dirty = true;
   }
   function playPos() {
@@ -667,6 +772,162 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     for (var i = 0; i < stepLog.length; i++) { if (stepLog[i].time <= now) e = stepLog[i]; else break; }
     if (!e) return 0;
     return Math.min(e.step + Math.max(0, (now - e.time) / stepDur()), total() - 0.0001);
+  }
+
+  /* ---------- scenes and song (Esitys) ---------- */
+  function copyEvs(a) { return a.map(function (e) { return { pos: e.pos, midi: e.midi, dur: e.dur }; }); }
+  function snapNow() {
+    return {
+      d: state.drums.map(function (r) { return r.slice(); }),
+      t: state.tracks.map(function (t) { return { e: copyEvs(t.events), m: !!t.mute }; }),
+      x: mics.map(function (m) { return !!(m.playing || m.want); })
+    };
+  }
+  function commitScene() { state.scenes[state.scene] = snapNow(); }
+  function loadSceneData(sc) {
+    state.drums = sc.d.map(function (r) { return r.slice(); });
+    sc.t.forEach(function (q, i) { state.tracks[i].events = copyEvs(q.e); state.tracks[i].mute = !!q.m; });
+  }
+  function tracksGain() { for (var i = 0; i < 4; i++) applyGain(i); }
+  function micSceneApply(i, on, when, bar) {
+    var m = mics[i];
+    if (!m || m.hidden || m.rec || !m.buf) return;
+    if (!playing || when == null) {
+      if (m.sync) { if (!on && m.playing) micPause(i); else { m.want = on; syncMic(i); } }
+      else if (on) { if (!m.playing) micPlay(i); } else micPause(i);
+      return;
+    }
+    if (on) { if (!m.playing) micPlay(i, when, bar); else m.want = true; }
+    else if (m.playing) micPause(i, false, when);
+    else { m.want = false; syncMic(i); }
+  }
+  // Switch the edited scene. With when/bar the switch is scheduled for that loop boundary, otherwise it is immediate.
+  function enterScene(k, when, bar) {
+    commitScene();
+    var sc = state.scenes[k];
+    if (!sc) { sc = snapNow(); state.scenes[k] = sc; }
+    state.scene = k;
+    loadSceneData(sc);
+    hist = []; skip.clear();
+    sc.x.forEach(function (on, i) { micSceneApply(i, on, when, bar); });
+    var d = when != null && ctx ? Math.max(0, (when - ctx.currentTime) * 1000) : 0;
+    setTimeout(uiAfterScene, d);
+    persist();
+  }
+  function uiAfterScene() { tracksGain(); syncDrums(); syncAllLanes(); syncUndo(); syncScenes(); }
+  // Called by the scheduler at every loop start. Returns true when the song has ended.
+  function loopBoundary(t, bar) {
+    var delay = Math.max(0, (t - ctx.currentTime) * 1000);
+    if (songRun) {
+      songRun.left--;
+      if (songRun.left <= 0) {
+        songRun.i++;
+        if (songRun.i >= state.song.length) {
+          songHalt = true;
+          var tok = songRun;
+          setTimeout(function () { if (songRun === tok) { stopTransport(); say('Esitys valmis.'); } }, delay + 80);
+          return true;
+        }
+        songRun.left = state.song[songRun.i].n;
+        enterScene(state.song[songRun.i].s, t, bar);
+      } else setTimeout(syncScenes, delay);
+      return false;
+    }
+    if (pendingScene >= 0) { var k = pendingScene; pendingScene = -1; enterScene(k, t, bar); }
+    return false;
+  }
+  function selectScene(k) {
+    if (songRun) return;
+    if (k === state.scene && pendingScene < 0) return;
+    if (k === state.scene) { pendingScene = -1; syncScenes(); return; }
+    if (playing) {
+      pendingScene = k; syncScenes();
+      say('Osa ' + (k + 1) + ' alkaa seuraavan silmukan alusta.');
+    } else {
+      enterScene(k); uiAfterScene();
+      say('Muokkaat osaa ' + (k + 1) + (state.scenes[k] ? '.' : '.'));
+    }
+  }
+  function startSong() {
+    if (!state.song.length) { say('Lisää ensin osia esityksen kulkuun.'); return; }
+    ensureAudio();
+    if (playing) stopTransport();
+    commitScene();
+    var first = state.song[0].s;
+    var sc = state.scenes[first] || (state.scenes[first] = snapNow());
+    state.scene = first; loadSceneData(sc); hist = [];
+    mics.forEach(function (m, i) {
+      var on = sc.x[i];
+      if (typeof on !== 'boolean' || !m.buf || m.hidden || m.rec) return;
+      if (!on && m.playing) micPause(i); else m.want = on;
+    });
+    uiAfterScene();
+    songRun = { i: 0, left: state.song[0].n };
+    startTransport();
+    mics.forEach(function (m, i) { if (!m.sync && m.want && !m.playing && m.buf && !m.hidden) micPlay(i); });
+    syncScenes();
+    say('Esitys alkoi.');
+  }
+  function syncScenes() {
+    var host = $('#scenes');
+    if (!host) return;
+    var k, b;
+    for (k = 0; k < 4; k++) {
+      b = host.children[k]; if (!b) continue;
+      b.classList.toggle('on', state.scene === k);
+      b.classList.toggle('empty', state.scene !== k && !state.scenes[k]);
+      b.classList.toggle('next', pendingScene === k);
+      b.disabled = !!songRun;
+      b.setAttribute('aria-pressed', String(state.scene === k));
+    }
+    var ch = $('#chain');
+    ch.innerHTML = '';
+    if (!state.song.length) { var no = document.createElement('span'); no.className = 'none'; no.textContent = 'Ei vielä osia. Lisää osa ja kierrosten määrä.'; ch.appendChild(no); }
+    state.song.forEach(function (e, j) {
+      var c = document.createElement('span'); c.className = 'chip'; c.style.setProperty('--c', 'var(--t' + (e.s + 1) + ')');
+      var now = songRun && songRun.i === j;
+      if (now) c.classList.add('now');
+      c.innerHTML = '<b>' + (e.s + 1) + '</b><span>' + (now ? (e.n - songRun.left + 1) + '/' + e.n : '×' + e.n) + '</span>';
+      var x = document.createElement('button'); x.type = 'button'; x.innerHTML = '&times;'; x.setAttribute('aria-label', 'Poista kohta ' + (j + 1));
+      x.disabled = !!songRun;
+      x.addEventListener('click', function () { state.song.splice(j, 1); syncScenes(); persist(); });
+      c.appendChild(x); ch.appendChild(c);
+    });
+    var pb = $('#song-play');
+    pb.textContent = songRun ? 'Lopeta esitys' : 'Soita esitys';
+    pb.setAttribute('aria-pressed', String(!!songRun));
+    var loops = state.song.reduce(function (a, e) { return a + e.n; }, 0);
+    $('#song-info').textContent = state.song.length ?
+      'Kesto noin ' + fmtT(loops * total() * stepDur()) + ', ' + loops + ' silmukkaa.' :
+      'Muokkaa jokaista osaa erikseen: rummut, raidat ja mikkiraidat. Osa 2 alkaa kopiona osasta, josta lähdit.';
+  }
+  function initSong() {
+    var host = $('#scenes'), k;
+    for (k = 0; k < 4; k++) {
+      (function (k) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'scn';
+        b.style.setProperty('--c', 'var(--t' + (k + 1) + ')');
+        b.textContent = String(k + 1); b.setAttribute('aria-label', 'Osa ' + (k + 1));
+        b.addEventListener('click', function () { selectScene(k); });
+        host.appendChild(b);
+      })(k);
+    }
+    for (k = 0; k < 4; k++) $('#song-s').add(new Option('Osa ' + (k + 1), k));
+    [1, 2, 4, 8].forEach(function (n) { $('#song-n').add(new Option(n === 1 ? '1 kierros' : n + ' kierrosta', n)); });
+    $('#song-n').value = '2';
+    $('#song-add').addEventListener('click', function () {
+      if (songRun) return;
+      if (state.song.length >= 24) { say('Esityksessä on enintään 24 kohtaa.'); return; }
+      var sk = +$('#song-s').value;
+      state.song.push({ s: sk, n: +$('#song-n').value });
+      syncScenes(); persist();
+      if (sk !== state.scene && !state.scenes[sk]) say('Osa ' + (sk + 1) + ' on vielä tyhjä. Se alkaa kopiona siitä osasta, joka on valittuna sen alkaessa.');
+    });
+    $('#song-clr').addEventListener('click', function () { if (songRun) return; state.song = []; syncScenes(); persist(); });
+    $('#song-play').addEventListener('click', function () { if (songRun) { stopTransport(); say('Esitys pysäytetty.'); } else startSong(); });
+    $('#d-fx').innerHTML = revRow('rummut'); bindRev($('#d-fx'), 'd', 0);
+    syncers.push(syncScenes);
+    syncers.push(syncRevAll);
   }
 
   /* ---------- history ---------- */
@@ -765,7 +1026,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   var MIC_LIMIT = 8;
   function newMic() {
     return { buf: null, peaks: null, src: null, gain: null, rec: null, playing: false, want: false, startedAt: 0, offset: 0, rate: 1,
-      vol: 0.9, hidden: false, sync: false, bars: 0, phase: 0, recBpm: 96 };
+      vol: 0.9, rev: 0.2, send: null, hidden: false, sync: false, bars: 0, phase: 0, recBpm: 96 };
   }
   var mics = [newMic(), newMic(), newMic()];
   var micBusy = -1;
@@ -926,21 +1187,22 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     var m = mics[i];
     return (m.offset + Math.max(0, ctx.currentTime - m.startedAt) * m.rate) % m.buf.duration;
   }
-  function micPlay(i) {
+  function micPlay(i, atWhen, atBar) {
     var m = mics[i];
     if (!m.buf || m.playing || m.rec) return;
     ensureAudio();
-    if (!m.gain) { m.gain = ctx.createGain(); m.gain.connect(master); }
+    if (!m.gain) { m.gain = ctx.createGain(); m.gain.connect(master); m.send = mkSend(m.gain, m.rev); }
     m.gain.gain.value = m.vol;
     m.want = true;
     var when, off = m.offset % m.buf.duration;
     if (m.sync) {
-      if (!playing) { micBusy = i; startTransport(); micBusy = -1; }
-      var nb = nextBar(0.03), N = m.bars;
+      var nb, N = m.bars;
+      if (atWhen != null) nb = { time: atWhen, bar: atBar };
+      else { if (!playing) { micBusy = i; startTransport(); micBusy = -1; } nb = nextBar(0.03); }
       off = ((((nb.bar - m.phase) % N) + N) % N) * barDur(m.recBpm);
       when = nb.time; m.rate = state.bpm / m.recBpm;
     } else {
-      when = ctx.currentTime; m.rate = 1;
+      when = atWhen != null ? atWhen : ctx.currentTime; m.rate = 1;
     }
     var s = ctx.createBufferSource();
     s.buffer = m.buf; s.loop = true; s.playbackRate.value = m.rate;
@@ -949,12 +1211,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     m.src = s; m.startedAt = when; m.offset = off; m.playing = true;
     syncMic(i);
   }
-  function micPause(i, keepWant) {
+  function micPause(i, keepWant, at) {
     var m = mics[i];
     if (!keepWant) m.want = false;
     if (!m.playing) { syncMic(i); return; }
     m.offset = m.sync ? 0 : micPosSec(i);
-    try { m.src.stop(); m.src.disconnect(); } catch (e) { /* ignore */ }
+    try { if (at) m.src.stop(at); else { m.src.stop(); m.src.disconnect(); } } catch (e) { /* ignore */ }
     m.src = null; m.playing = false;
     syncMic(i);
   }
@@ -1110,13 +1372,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
           '<div class="mic-head"><span class="badge">M' + (i + 1) + '</span><span class="time">Ei nauhoitusta</span>' +
           '<label class="vol"><span class="sr">Taso, mikkiraita ' + (i + 1) + '</span><input class="v" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Taso, mikkiraita ' + (i + 1) + '"></label>' +
           '<button class="mclose" type="button" aria-label="Sulje mikkiraita ' + (i + 1) + '" title="Sulje raita">&times;</button></div>' +
-          '<canvas class="strip" aria-hidden="true"></canvas>' +
+          '<canvas class="strip" aria-hidden="true"></canvas>' + revRow('mikkiraita ' + (i + 1)) +
           '<div class="mic-btns">' +
           '<button class="mbtn rec" type="button" aria-pressed="false">' + icoRec + '<span>Nauhoita</span></button>' +
           '<button class="mbtn mplay" type="button" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg><span>Soita</span></button>' +
           '<button class="mbtn clr" type="button" aria-label="Poista nauhoitus, mikkiraita ' + (i + 1) + '" title="Poista nauhoitus" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z"/></svg></button></div>';
         host.appendChild(el);
         micEls[i] = el; micCv[i] = $('canvas', el);
+        bindRev(el, 'm', i);
         ro.observe(micCv[i]);
         $('.v', el).addEventListener('input', function (e) {
           mics[i].vol = +e.target.value;
@@ -1313,7 +1576,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     while (mics.length < n) mics.push(newMic());
     mics.forEach(function (m, i) {
       var l = list && list[i];
-      m.hidden = !!(l && l.hidden); m.vol = l ? l.vol : 0.9; m.want = !!(l && l.want);
+      m.hidden = !!(l && l.hidden); m.vol = l ? l.vol : 0.9; m.want = !!(l && l.want); m.rev = (l && isNum(l.rev)) ? l.rev : 0.2;
     });
   }
   function resetSession() {
@@ -1324,7 +1587,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function applyAll() {
     applyMicMeta(state.mics);
-    buildMics(); syncDrums(); syncBpm(); syncLat(); syncReverb(); syncPadUI(); syncAllLanes(); syncUndo(); syncPlay();
+    buildMics(); syncDrums(); syncBpm(); syncLat(); syncReverb(); syncRevAll(); syncPadUI(); syncAllLanes(); syncUndo(); syncPlay();
     syncers.forEach(function (f) { f(); });
     dirty = true;
   }
@@ -1445,8 +1708,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
 
   // Renders drums, synth lanes, sample lane and playing mic loops into one stereo buffer, offline and faster than real time.
-  function renderMix(reps) {
-    var sr = 44100, T = total(), sd = stepDur(), steps = reps * T, dur = steps * sd + 1.5 + (state.reverb > 0.01 ? REV_SIZES[state.reverbSize].sec : 0), i;
+  function renderMix(reps, plan) {
+    var segs = plan || [{ sc: null, n: reps }];
+    var sr = 44100, T = total(), sd = stepDur(), steps = segs.reduce(function (a, g) { return a + g.n; }, 0) * T, i;
+    var anyRev = state.drumRev > 0.01 || state.tracks.some(function (t) { return t.rev > 0.01; }) || mics.some(function (m) { return m.rev > 0.01; });
+    var dur = steps * sd + 1.5 + (anyRev ? REV_SIZES[state.reverbSize].sec : 0), backup = plan ? snapNow() : null;
     var off = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
     var keep = { ctx: ctx, master: master, killBus: killBus, drumOut: drumOut, clickOut: clickOut, noiseBuf: noiseBuf,
       trackOut: trackOut.slice(), skip: skip, click: state.click };
@@ -1459,18 +1725,30 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       for (i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
       killBus = off.createGain(); killBus.connect(master);
       drumOut = off.createGain(); drumOut.gain.value = 0.9; drumOut.connect(killBus);
+      mkSend(drumOut, state.drumRev);
       clickOut = off.createGain(); clickOut.connect(killBus);
       for (i = 0; i < 4; i++) {
         trackOut[i] = off.createGain();
-        trackOut[i].gain.value = state.tracks[i].mute ? 0 : state.tracks[i].vol;
+        trackOut[i].gain.value = state.tracks[i].vol;
         trackOut[i].connect(killBus);
+        mkSend(trackOut[i], state.tracks[i].rev);
       }
       skip = new Set(); state.click = false;
-      for (var s = 0; s < steps; s++) scheduleStep(s % T, s * sd);
+      var segT = [], at = 0;
+      segs.forEach(function (g) {
+        if (g.sc) loadSceneData(g.sc);
+        segT.push({ t: at * sd, x: g.sc ? g.sc.x : null });
+        for (var l = 0; l < g.n; l++) for (var s = 0; s < T; s++) scheduleStep(s, (at + l * T + s) * sd);
+        at += g.n * T;
+      });
       var end = steps * sd + 1.2;
       mics.forEach(function (m) {
-        if (!m.buf || m.hidden || !(m.playing || m.want)) return;
-        var g = off.createGain(); g.gain.value = m.vol; g.connect(master);
+        if (!m.buf || m.hidden) return;
+        var mi = mics.indexOf(m);
+        var onAt = segT.map(function (q) { return (q.x && typeof q.x[mi] === 'boolean') ? q.x[mi] : !!(m.playing || m.want); });
+        if (!onAt.some(Boolean)) return;
+        var g = off.createGain(); g.connect(master); mkSend(g, m.rev);
+        segT.forEach(function (q, j) { g.gain.setValueAtTime(onAt[j] ? m.vol : 0, q.t); });
         var src = off.createBufferSource(), rate = 1, o = 0;
         src.buffer = m.buf; src.loop = true;
         if (m.sync) { rate = state.bpm / m.recBpm; o = ((((0 - m.phase) % m.bars) + m.bars) % m.bars) * barDur(m.recBpm); }
@@ -1482,6 +1760,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       ctx = keep.ctx; master = keep.master; killBus = keep.killBus; drumOut = keep.drumOut; clickOut = keep.clickOut;
       noiseBuf = keep.noiseBuf; skip = keep.skip; state.click = keep.click;
       for (i = 0; i < 4; i++) trackOut[i] = keep.trackOut[i];
+      if (backup) loadSceneData(backup);
     }
     return rendering.then(function (buf) {
       var pk = 0, c, k;
@@ -1536,8 +1815,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   var exporting = false;
   function exportMix() {
     if (exporting) return;
-    var fmt = $('#exp-fmt').value, reps = +$('#exp-reps').value;
-    var audible = state.tracks.slice(0, 3).some(function (t) { return !t.mute && t.events.length; }) ||
+    var fmt = $('#exp-fmt').value, repsV = $('#exp-reps').value, reps = +repsV, plan = null;
+    if (repsV === 'song') {
+      if (!state.song.length) { say('Esitys on tyhjä. Lisää osia esityksen kulkuun.'); return; }
+      commitScene();
+      plan = state.song.map(function (e) { return { sc: state.scenes[e.s] || snapNow(), n: e.n }; });
+      var secs = state.song.reduce(function (a, e) { return a + e.n; }, 0) * total() * stepDur();
+      if (secs > 600) { say('Esitys on yli 10 minuuttia. Lyhennä sitä vientiä varten.'); return; }
+    }
+    var audible = plan || state.tracks.slice(0, 3).some(function (t) { return !t.mute && t.events.length; }) ||
       state.drums.some(function (r) { return r.indexOf(1) >= 0; }) ||
       (sample && !state.tracks[3].mute) ||
       mics.some(function (m) { return m.buf && !m.hidden && (m.playing || m.want); });
@@ -1546,7 +1832,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     exporting = true; $('#exp-go').disabled = true;
     ensureAudio();
     say('Yhdistetään raitoja…');
-    renderMix(reps).then(function (buf) {
+    renderMix(reps, plan).then(function (buf) {
       say('Koodataan ' + fmt.toUpperCase() + '…');
       return new Promise(function (r) { setTimeout(r, 30); }).then(function () { return fmt === 'mp3' ? encodeMp3(buf) : encodeWav(buf); });
     }).then(function (blob) {
@@ -1652,9 +1938,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         head += '<button class="mute" type="button" aria-pressed="false" aria-label="Mykistä raita ' + L + '">M</button>';
         head += '<button class="clr" type="button" aria-label="Tyhjennä raita ' + L + '">&times;</button></div>';
         head += '<canvas class="strip" aria-hidden="true"></canvas>';
+        head += revRow('raita ' + L);
         el.innerHTML = head;
         host.appendChild(el);
         laneEls[i] = el;
+        bindRev(el, 't', i);
         strips[i] = $('canvas', el);
         ro.observe(strips[i]);
 
@@ -1892,7 +2180,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     $('#play').addEventListener('click', function () { if (playing) stopTransport(); else startTransport(); });
     $('#undo').addEventListener('click', undo);
     $('#mic-add').addEventListener('click', addMic);
-    $('#rev').addEventListener('input', function () { state.reverb = +$('#rev').value / 100; syncReverb(); persist(); });
+    $('#rev').addEventListener('input', function () {
+      var v = +$('#rev').value / 100; state.reverb = v;
+      setRev('d', 0, v); for (var q = 0; q < 4; q++) setRev('t', q, v);
+      mics.forEach(function (m, q) { setRev('m', q, v); });
+      syncReverb(); persist();
+    });
     $('#lat').addEventListener('input', function () { state.micLatMs = +$('#lat').value; syncLat(); persist(); });
     $('#lat').addEventListener('change', micRebuildAll);
     $('#lat-measure').addEventListener('click', measureLatency);
@@ -1926,6 +2219,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     });
     window.addEventListener('blur', releaseAll);
 
+    initSong();
     syncBpm(); syncLat(); syncReverb(); syncPadUI(); syncAllLanes(); syncPlay(); syncUndo();
     syncers.forEach(function (f) { f(); });
     say('Paina Soita. Valitse raita, paina nauhoitusnappia ja soita padeilla.');
