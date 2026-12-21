@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { loadData, WORLD, project, unproject, BBOX } from './geo.js';
 import { buildWorld } from './world.js';
 import { createHorse, gaitOf, GAIT_NAME, BREEDS, FACE_NAMES, SOCK_NAMES, BODY_NAMES, PAT_NAMES, MANES, MANE_NAMES, DEFAULT_LOOK, decodeLook, encodeLook, randomLook } from './horse.js';
-import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe, makeBeacon } from './models.js';
+import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe, makeBeacon, makeFlag } from './models.js';
+import { createCourses, fmtTime } from './courses.js';
 import { api, syncEnabled, getApiUrl, setApiUrl, newIdentity, randomAlias, isAlias, PRESETS } from './sync.js';
 
 const $ = (s) => document.querySelector(s);
@@ -17,11 +18,12 @@ let S = {
   started: false, name: 'Salama', coat: COATS[0], look: DEFAULT_LOOK, coins: 12,
   stats: { food: 80, water: 80, clean: 70, energy: 100, mood: 70 },
   home: null, bonds: {}, shoes: [], dist: 0, alwaysDay: false,
-  found: [], shadows: null, share: true, meet: {}, invite: null, msg: null, alias: null, id: null, secret: null,
+  found: [], best: {}, shadows: null, share: true, meet: {}, invite: null, msg: null, alias: null, id: null, secret: null,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* uusi peli */ }
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* ei haittaa */ } };
 if (!Number.isInteger(S.look)) S.look = DEFAULT_LOOK;
+if (!S.best || typeof S.best !== 'object') S.best = {};
 if (!S.id) Object.assign(S, newIdentity());
 if (!isAlias(S.alias)) S.alias = randomAlias(); // vanhat numeroidut aliakset uusitaan
 save();
@@ -173,6 +175,15 @@ function pay(cost) {
 
 // ---------- Näppäimet ----------
 const keys = {};
+let jumpReq = -1e9;
+const GAIT_SEL = ['Kävely', 'Ravi', 'Laukka', 'Kiitolaukka'];
+let gaitSel = 1; // 0 kävely, 1 ravi, 2 laukka, 3 kiitolaukka
+function cycleGait() {
+  gaitSel = (gaitSel + 1) % 4;
+  const b = document.querySelector('#tGallop');
+  if (b) { b.textContent = GAIT_SEL[gaitSel]; b.style.background = gaitSel >= 2 ? '#f2b84bcc' : ''; }
+  toast('Vauhti: ' + GAIT_SEL[gaitSel]);
+}
 let camDrag = false, camOffYaw = 0, camPitch = 0.38, camDist = 9;
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') closeMenu(); return; }
@@ -182,6 +193,8 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!started) return;
   if (e.code === 'KeyE') interact();
+  if (e.code === 'Space') jumpReq = performance.now();
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) cycleGait();
   if (e.code === 'KeyH') setHomeHere();
   if (e.code === 'KeyT' || e.code === 'Tab') openMainMenu();
   if (e.code === 'KeyF') friendsMenu();
@@ -217,14 +230,15 @@ const touch = { x: 0, y: 0, gallop: false };
   stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
   const end = () => { id = null; touch.x = touch.y = 0; knob.style.transform = ''; };
   stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
-  $('#tGallop').addEventListener('pointerdown', () => { touch.gallop = !touch.gallop; $('#tGallop').style.background = touch.gallop ? '#f2b84bcc' : ''; });
+  $('#tGallop').addEventListener('pointerdown', () => cycleGait());
+  $('#tJump').addEventListener('pointerdown', () => { jumpReq = performance.now(); });
   $('#tAct').addEventListener('pointerdown', () => interact());
   $('#tMenu').addEventListener('pointerdown', () => openMainMenu());
 }
 
 // ---------- Pelitila ----------
 let started = false, world = null, data = null;
-const player = { x: 0, n: 0, h: Math.PI, v: 0, dist: 0 };
+const player = { x: 0, n: 0, h: Math.PI, v: 0, dist: 0, y: 0, vy: 0 };
 let horse = null;
 const pois = [];            // { type, name, x, n, r, group, label }
 const shoes = [];           // { id, x, n, group }
@@ -233,8 +247,9 @@ let followUntil = 0, lastFriendSpawn = -99;
 const miniZoom = 1;
 let nearest = null;
 let homeGroup = null, homePoi = null;
+let courses = null;
 
-const toWorld = (obj, x, n, h = 0) => { obj.position.set(x, 0.05, -n); obj.rotation.y = h; };
+const toWorld = (obj, x, n, h = 0, y = 0) => { obj.position.set(x, 0.05 + y, -n); obj.rotation.y = h; };
 const rand = (a, b) => a + Math.random() * (b - a);
 
 const LM = {
@@ -307,7 +322,33 @@ function placePois() {
     if (!f) continue;
     addPoi('landmark', l.name || def.name, f.x, f.n, makeBeacon(def.color), { r: 18, emoji: def.emoji, color: def.color, cat: l.cat, key: `lm|${l.cat}|${l.name || ''}|${Math.round(l.x / 25)},${Math.round(l.n / 25)}` });
   }
+  // Esteradat ja maastoradat
+  courses = createCourses(scene, world, data, { makeLabel, makeFlag, toast, onFinish: courseFinished });
+  for (const c of courses.list) {
+    const p = addPoi('course', c.name, c.start.x, c.start.n, c.gate, { emoji: c.emoji, color: c.color, r: 11, h: c.start.h, key: 'course|' + c.id });
+    p.course = c;
+  }
   if (data.demo) toast('Demoalue: oikeaa karttaa ei saatu ladattua');
+}
+
+function courseFinished({ c, time, faults, total }) {
+  const prev = S.best[c.id];
+  const record = prev == null || total < prev;
+  if (record) S.best[c.id] = Math.round(total * 10) / 10;
+  const reward = 20 + (faults === 0 ? 15 : 0) + (record ? 10 : 0);
+  S.coins += reward; addStat('mood', 15); save(); refreshHud();
+  const lines = document.createElement('div');
+  lines.innerHTML = `<p>Aika ${fmtTime(time)} + ${faults} virhettä × ${courses.PENALTY} s = <b>${fmtTime(total)}</b></p><p>${record ? '🏆 Uusi ennätys!' : 'Ennätys ' + fmtTime(prev)}</p><p>🪙 +${reward}</p>`;
+  openMenu(() => ({ title: faults === 0 ? 'Virheetön rata! 🎉' : 'Rata suoritettu', sub: c.name, node: lines, items: [{ label: 'Uusi yritys', run: () => { closeMenu(); courses.start(c); } }, { label: 'Sulje', run: () => closeMenu() }] }));
+}
+
+function courseMenu(c) {
+  const best = S.best[c.id];
+  const node = document.createElement('div');
+  node.innerHTML = `<p>${c.kind === 'show' ? 'Esterata: hyppää numeroidut esteet järjestyksessä. Pudonnut rima tai pysähdys = +4 s.' : 'Maastorata: seuraa polkua, hyppää tukit, kiviaidat ja pensasaidat ja kierrä liput.'}</p>
+    <p class="note">Hyppy: Väli-näppäin tai Hyppy-nappi. Korkeampi vauhti = pidempi hyppy.</p>
+    <p>${best != null ? '🏆 Ennätys ' + fmtTime(best) : 'Ei vielä aikaa'}</p>${c.found ? '' : '<p class="note">Rata sijaitsee arvioidussa paikassa (OSM-nimeä ei löytynyt).</p>'}`;
+  openMenu(() => ({ title: c.emoji + ' ' + c.name, sub: 'Rata', node, items: [{ label: 'Aloita rata', run: () => { closeMenu(); courses.start(c); } }, ...(courses.active === c ? [{ label: 'Keskeytä', run: () => { closeMenu(); courses.cancel('Rata keskeytetty'); } }] : []), { label: 'Sulje', run: () => closeMenu() }] }));
 }
 
 function placeHome() {
@@ -680,6 +721,7 @@ function interact() {
   if (nearest.type === 'stable' || nearest.type === 'homestable') stableMenu(nearest);
   else if (nearest.type === 'kiosk' || nearest.type === 'landmark') hangoutMenu(nearest);
   else if (nearest.type === 'home') openMainMenu();
+  else if (nearest.type === 'course') courseMenu(nearest.course);
 }
 
 function teleport(x, n, label) {
@@ -698,6 +740,7 @@ function travelMenu() {
     items: [
       ...(S.home ? [{ label: '🏠 Koti', run: () => teleport(S.home.x, S.home.n, 'koti') }, { label: '🐴 Kotitalli', run: () => teleport(S.home.sx, S.home.sn, 'kotitalli') }] : []),
       ...pois.filter((p) => p.type === 'stable').map((p) => ({ label: '🐴 ' + p.name, run: () => teleport(p.x, p.n, p.name) })),
+      ...pois.filter((p) => p.type === 'course').map((p) => ({ label: p.emoji + ' ' + p.name, run: () => teleport(p.x, p.n, p.name) })),
       ...pois.filter((p) => p.type === 'kiosk' || p.type === 'landmark').map((p) => ({ label: p.emoji + ' ' + p.name, run: () => teleport(p.x, p.n, p.name) })),
       { label: '← Takaisin', run: () => openMainMenu() },
     ],
@@ -846,18 +889,29 @@ function updatePlayer(dt) {
   const locked = !!menuBuild || big.open;
   const fwd = locked ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) || (touch.y < -0.2 ? -touch.y : touch.y > 0.2 ? -touch.y * 0.4 : 0);
   const steer = locked ? 0 : (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0) || -touch.x;
-  const gallop = !locked && (keys.ShiftLeft || keys.ShiftRight || touch.gallop);
   const tired = 0.55 + 0.45 * (S.stats.energy / 100);
-  // Shift: aloittaa laukalla ja kiihtyy muutamassa sekunnissa kiitolaukaksi
-  gallopCharge = gallop && fwd > 0 ? Math.min(1, gallopCharge + dt / 2.6) : Math.max(0, gallopCharge - dt * 0.8);
-  const base = keys.KeyX ? 3 : gallop ? 12 + 12 * gallopCharge : 7.5;   // kävely / laukka→kiitolaukka / ravi
+  // Vauhti valitaan yhdellä napilla (Shift / Vauhti-nappi): kävely, ravi, laukka, kiitolaukka
+  gallopCharge = gaitSel === 3 && fwd > 0 ? Math.min(1, gallopCharge + dt / 2.6) : Math.max(0, gallopCharge - dt * 0.8);
+  const base = [3, 7.5, 12.5, 12.5 + 11.5 * gallopCharge][gaitSel];
   const target = fwd > 0 ? fwd * base * tired : fwd * 2.5;
   player.v += (target - player.v) * Math.min(1, dt * (Math.abs(target) > Math.abs(player.v) ? 1.6 : 3));
   if (Math.abs(player.v) < 0.05 && !target) player.v = 0;
   const turnRate = (steer * (2.4 - Math.min(1.5, Math.abs(player.v) / 9))) * (Math.abs(player.v) > 0.3 ? 1 : 0.7);
   player.h += turnRate * dt;
 
-  const nx = player.x + Math.sin(player.h) * player.v * dt, nn = player.n - Math.cos(player.h) * player.v * dt;
+  // Hyppy: Väli / Hyppy-nappi. Korkeus kasvaa vauhdin mukana.
+  if (!locked && player.y <= 0.001 && performance.now() - jumpReq < 220) {
+    player.vy = clamp(6.2 + 0.2 * Math.abs(player.v), 6.2, 8.8); jumpReq = -1e9; addStat('energy', -1.2);
+  }
+  if (player.y > 0 || player.vy > 0) {
+    player.vy -= 22 * dt; player.y += player.vy * dt;
+    if (player.y <= 0) { player.y = 0; player.vy = 0; }
+  }
+
+  let nx = player.x + Math.sin(player.h) * player.v * dt, nn = player.n - Math.cos(player.h) * player.v * dt;
+  // Esteet: ylitys vaatii riittävän korkeuden, muuten hevonen pysähtyy (ja rima putoaa)
+  const cr = courses && Math.abs(player.v) > 0.05 ? courses.collide(player.x, player.n, nx, nn, player.y) : null;
+  if (cr && cr.hit) { player.v *= 0.2; nx = player.x; nn = player.n; }
   if (world.walkable(nx, nn)) { player.dist += Math.hypot(nx - player.x, nn - player.n); player.x = nx; player.n = nn; }
   else if (world.walkable(nx, player.n)) { player.x = nx; player.v *= 0.8; }
   else if (world.walkable(player.x, nn)) { player.n = nn; player.v *= 0.8; }
@@ -873,8 +927,13 @@ function updatePlayer(dt) {
   s.mood -= dt * (0.04 + (Math.min(s.food, s.water, s.clean) < 20 ? 0.12 : 0)) - (sp > 2 ? dt * 0.03 : 0);
   for (const k in s) s[k] = clamp(s[k], 0, 100);
 
-  toWorld(horse.group, player.x, player.n, player.h);
-  horse.animate(player.v, dt);
+  toWorld(horse.group, player.x, player.n, player.h, player.y);
+  horse.animate(player.v, dt, player.y > 0.04 ? 1 : 0, player.vy);
+  if (courses) {
+    courses.update(dt, player);
+    const hud = courses.hud(player), el = $('#courseHud');
+    if (el.textContent !== hud) { el.textContent = hud; el.hidden = !hud; }
+  }
 }
 
 function updateCamera(dt) {
@@ -883,9 +942,9 @@ function updateCamera(dt) {
   const d = camDist;
   const tx = player.x, tz = -player.n;
   const cx = tx - Math.sin(yaw) * d * Math.cos(camPitch), cz = tz - Math.cos(yaw) * d * Math.cos(camPitch);
-  const cy = 2.6 + Math.sin(camPitch) * d;
+  const cy = 2.6 + Math.sin(camPitch) * d + player.y * 0.55;
   camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 6));
-  camera.lookAt(tx, 2.2, tz);
+  camera.lookAt(tx, 2.2 + player.y * 0.5, tz);
   const fov = 60 + 13 * clamp((Math.abs(player.v) - 7) / 17, 0, 1);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   skyDome.position.copy(camera.position);
@@ -909,7 +968,7 @@ function updatePois() {
   }
   const el = $('#prompt');
   if (nearest && !menuBuild) {
-    const what = nearest.type === 'kiosk' || nearest.type === 'landmark' ? 'tapaa kaverit' : nearest.type === 'home' ? 'avaa valikko' : 'hoida hevosta';
+    const what = nearest.type === 'kiosk' || nearest.type === 'landmark' ? 'tapaa kaverit' : nearest.type === 'home' ? 'avaa valikko' : nearest.type === 'course' ? 'aloita rata' : 'hoida hevosta';
     el.innerHTML = `<kbd>E</kbd> ${nearest.name} — ${what}`;
     el.style.display = 'block';
   } else el.style.display = 'none';
@@ -988,7 +1047,7 @@ function openBigMap() {
 }
 function closeBigMap() { big.open = false; bigEl.hidden = true; }
 const toScr = (x, n) => [(x - big.vx) * big.s + innerWidth / 2, (big.vn - n) * big.s + innerHeight / 2];
-const POI_COLOR = { stable: '#d6453d', homestable: '#3d6f8f', kiosk: '#f2b84b', home: '#4aa3df', landmark: '#9bd17a' };
+const POI_COLOR = { course: '#e8504a', stable: '#d6453d', homestable: '#3d6f8f', kiosk: '#f2b84b', home: '#4aa3df', landmark: '#9bd17a' };
 
 function drawBig() {
   const c = bctx, W = innerWidth, H = innerHeight, dpr = bigCv.width / W;
@@ -1132,7 +1191,7 @@ function loop(now) {
     $('#loading').style.display = 'none';
     requestAnimationFrame(loop);
     if (S.started) beginGame(); else startMenu();
-    window.__game = { player, S, world, pois, shoes, remote, net, netTick, get friends() { return friends; }, scene, camera, renderer, keys };
+    window.__game = { get courses() { return courses; }, player, S, world, pois, shoes, remote, net, netTick, get friends() { return friends; }, scene, camera, renderer, keys };
   } catch (e) {
     console.error(e);
     status('Virhe: ' + e.message);

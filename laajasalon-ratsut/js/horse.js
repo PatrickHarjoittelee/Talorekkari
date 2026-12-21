@@ -249,16 +249,18 @@ export function createHorse({ coat = '#8b5a2b', look = DEFAULT_LOOK, mane, rider
   }
 
   let phase = 0;
-  const w = { walk: 0, trot: 1, canter: 0, gallop: 0 };  // sulava siirtymä askellajien välillä
+  const w = { walk: 0, trot: 1, canter: 0, gallop: 0 };
+  let wa = 0;   // ilmassa-olon paino (hyppy)  // sulava siirtymä askellajien välillä
   return {
     group: g,
     body,
     breed: B.name,
-    animate(speed, dt) {
+    animate(speed, dt, air = 0, vy = 0) {
       const sp = Math.abs(speed);
       const target = sp < 0.4 ? 'idle' : gaitOf(speed);
       for (const k of ['walk', 'trot', 'canter', 'gallop']) w[k] += ((target === k ? 1 : 0) - w[k]) * Math.min(1, dt * 7);
       const idle = target === 'idle';
+      wa += ((air ? 1 : 0) - wa) * Math.min(1, dt * 14);
       const omega = idle ? 0 : clamp(4.5 + sp * 0.6, 4.5, 18);   // rad/s
       phase += dt * omega;
 
@@ -267,9 +269,11 @@ export function createHorse({ coat = '#8b5a2b', look = DEFAULT_LOOK, mane, rider
         const off = (PHASES.walk[i] * w.walk + PHASES.trot[i] * w.trot + PHASES.canter[i] * w.canter + PHASES.gallop[i] * w.gallop) * Math.PI * 2;
         // Laukassa etujalat ojentuvat eteen ja takajalat työntävät taakse
         const bias = (leg.front ? 0.28 : -0.18) * (w.gallop + 0.55 * w.canter);
-        leg.pivot.rotation.x = Math.sin(phase + off) * amp + bias;
+        const jumpRot = leg.front ? -0.95 : 0.55;
+        leg.pivot.rotation.x = (Math.sin(phase + off) * amp + bias) * (1 - wa) + jumpRot * wa;
         // Polvi taittuu, kun jalka nousee eteenpäin
-        leg.knee.rotation.x = idle ? 0 : Math.max(0, -Math.cos(phase + off)) * (0.35 * w.walk + 0.8 * w.trot + 0.95 * w.canter + 1.05 * w.gallop) * (leg.front ? 1 : 0.8);
+        const kn = idle ? 0 : Math.max(0, -Math.cos(phase + off)) * (0.35 * w.walk + 0.8 * w.trot + 0.95 * w.canter + 1.05 * w.gallop) * (leg.front ? 1 : 0.8);
+        leg.knee.rotation.x = kn * (1 - wa) + (leg.front ? 1.5 : 0.7) * wa;
       });
 
       const cw = w.canter, tw = w.trot, gw = w.gallop + 0.55 * cw; // gw = yleinen laukan 'venytys' (kaula, häntä, ratsastaja)
@@ -278,6 +282,7 @@ export function createHorse({ coat = '#8b5a2b', look = DEFAULT_LOOK, mane, rider
       body.position.y += (bounce - body.position.y) * Math.min(1, dt * 20);
       body.rotation.x = idle ? 0 : Math.sin(phase + 0.4) * (0.015 * w.walk + 0.035 * tw + 0.1 * cw + 0.13 * w.gallop);
       body.rotation.z = idle ? 0 : Math.sin(phase * 0.5) * 0.015 * w.walk;
+      body.rotation.x = body.rotation.x * (1 - wa) - clamp(vy * 0.04, -0.35, 0.35) * wa;
 
       // Kaula, harja, häntä ja ratsastajan asento
       neckG.rotation.x = B.nA + 0.3 * gw;

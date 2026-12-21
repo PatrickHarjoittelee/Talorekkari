@@ -61,6 +61,7 @@ export function mainQuery() {
   nwr["leisure"~"^(horse_riding|marina|bathing_place|beach_resort)$"](${b});
   nwr["natural"="beach"](${b});
   nwr["amenity"="restaurant"]["cuisine"~"pizza|burger|kebab"](${b});
+  nwr["name"~"Poikkilaakso|Tullisaar|Jollas|urheilupuisto",i][~"^(leisure|landuse|natural)$"~"."](${b});
 );
 out geom;`;
 }
@@ -159,8 +160,10 @@ function simplify(ring, minDist = 2.5) {
   return out;
 }
 
+const PLACE_RE = /poikkilaakso|tullisaar|jollas|urheilupuisto/i;
+
 export function parse(main, coastJson) {
-  const out = { v: 3, trees: [], lamps: [], landmarks: [], buildings: [], roads: [], water: [], wood: [], green: [], kiosks: [], stables: [], land: [], demo: false };
+  const out = { v: 4, trees: [], lamps: [], landmarks: [], buildings: [], roads: [], water: [], wood: [], green: [], kiosks: [], stables: [], places: [], land: [], demo: false };
 
   for (const el of main.elements || []) {
     const t = el.tags || {};
@@ -171,6 +174,19 @@ export function parse(main, coastJson) {
     let poly = null;
     if (el.type === 'way' && el.geometry) poly = toLocal(el.geometry);
 
+    if (t.name && PLACE_RE.test(t.name) && (t.leisure || t.landuse || t.natural)) {
+      let bx = null;
+      if (poly && poly.length > 2) {
+        const xs = poly.map((q) => q[0]), ns = poly.map((q) => q[1]);
+        bx = [Math.min(...xs), Math.min(...ns), Math.max(...xs), Math.max(...ns)];
+      } else if (el.type === 'relation' && el.bounds) {
+        const a0 = project(el.bounds.minlat, el.bounds.minlon), a1 = project(el.bounds.maxlat, el.bounds.maxlon);
+        bx = [a0.x, a0.n, a1.x, a1.n];
+      } else if (el.type === 'node') {
+        const q = project(el.lat, el.lon); bx = [q.x - 30, q.n - 30, q.x + 30, q.n + 30];
+      }
+      if (bx) out.places.push({ name: t.name, kind: t.leisure || t.landuse || t.natural, cx: r1((bx[0] + bx[2]) / 2), cn: r1((bx[1] + bx[3]) / 2), w: r1(bx[2] - bx[0]), h: r1(bx[3] - bx[1]) });
+    }
     const isKiosk = t.shop === 'kiosk' || t.shop === 'convenience' || t.shop === 'supermarket' || ['cafe', 'ice_cream', 'fast_food', 'restaurant'].includes(t.amenity);
     const lmCat = landmarkOf(t);
     if (lmCat) {
@@ -230,7 +246,7 @@ export function parse(main, coastJson) {
 }
 
 const CACHE_MS = 7 * 24 * 3600 * 1000;
-const DATA_V = 3;
+const DATA_V = 4;
 
 function idb() {
   return new Promise((res, rej) => {
@@ -244,14 +260,14 @@ async function readCache() {
   try {
     const db = await idb();
     return await new Promise((res) => {
-      const q = db.transaction('kv').objectStore('kv').get('osm-v3');
+      const q = db.transaction('kv').objectStore('kv').get('osm-v4');
       q.onsuccess = () => { const c = q.result; res(c && Date.now() - c.t < CACHE_MS && c.data && c.data.v === DATA_V ? c.data : null); };
       q.onerror = () => res(null);
     });
   } catch { return null; }
 }
 async function writeCache(data) {
-  try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put({ t: Date.now(), data }, 'osm-v3'); } catch { /* ei haittaa */ }
+  try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put({ t: Date.now(), data }, 'osm-v4'); } catch { /* ei haittaa */ }
 }
 // Valmiiksi haettu data (tools/fetch-osm.mjs) latautuu samasta osoitteesta ilman Overpassia.
 async function readStatic() {
