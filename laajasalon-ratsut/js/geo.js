@@ -54,9 +54,11 @@ function mainQuery() {
   way["natural"~"^(water|wood)$"](${b});
   way["landuse"~"^(forest|grass|meadow|recreation_ground|village_green|cemetery)$"](${b});
   way["leisure"~"^(park|garden|nature_reserve|pitch|playground|common)$"](${b});
-  nwr["amenity"~"^(stables|cafe|ice_cream|fast_food)$"](${b});
-  nwr["shop"~"^(kiosk|convenience)$"](${b});
-  nwr["leisure"="horse_riding"](${b});
+  nwr["amenity"~"^(stables|cafe|ice_cream|fast_food|school|place_of_worship|library)$"](${b});
+  nwr["shop"~"^(kiosk|convenience|supermarket|mall)$"](${b});
+  nwr["leisure"~"^(horse_riding|marina|bathing_place|beach_resort)$"](${b});
+  nwr["natural"="beach"](${b});
+  nwr["amenity"="restaurant"]["cuisine"~"pizza|burger|kebab"](${b});
 );
 out geom;`;
 }
@@ -112,6 +114,18 @@ function buildingHeight(t, id) {
   return 5.5 + ((Math.abs(id) % 5) * 0.9);
 }
 
+const GREEN_LEISURE = new Set(['park', 'garden', 'nature_reserve', 'pitch', 'playground', 'common']);
+
+function landmarkOf(t) {
+  if (t.amenity === 'school') return 'school';
+  if (t.amenity === 'place_of_worship' && (!t.religion || t.religion === 'christian')) return 'church';
+  if (t.shop === 'mall') return 'mall';
+  if (t.leisure === 'marina') return 'marina';
+  if (t.natural === 'beach' || t.leisure === 'bathing_place' || t.leisure === 'beach_resort') return 'beach';
+  if (t.amenity === 'library') return 'library';
+  return null;
+}
+
 // Yhdistää rantaviivan pätkät renkaiksi (OSM: maa on rantaviivan vasemmalla puolella).
 function stitchCoast(ways) {
   const key = (p) => p[0].toFixed(7) + ',' + p[1].toFixed(7);
@@ -144,20 +158,27 @@ function simplify(ring, minDist = 2.5) {
 }
 
 export function parse(main, coastJson) {
-  const out = { v: 1, buildings: [], roads: [], water: [], wood: [], green: [], kiosks: [], stables: [], land: [], demo: false };
+  const out = { v: 2, landmarks: [], buildings: [], roads: [], water: [], wood: [], green: [], kiosks: [], stables: [], land: [], demo: false };
 
   for (const el of main.elements || []) {
     const t = el.tags || {};
     let poly = null;
     if (el.type === 'way' && el.geometry) poly = toLocal(el.geometry);
 
-    const isKiosk = t.shop === 'kiosk' || t.shop === 'convenience' || ['cafe', 'ice_cream', 'fast_food'].includes(t.amenity);
+    const isKiosk = t.shop === 'kiosk' || t.shop === 'convenience' || t.shop === 'supermarket' || ['cafe', 'ice_cream', 'fast_food', 'restaurant'].includes(t.amenity);
+    const lmCat = landmarkOf(t);
+    if (lmCat) {
+      let pos = null;
+      if (el.type === 'node') pos = project(el.lat, el.lon);
+      else if (poly) pos = centroid(poly);
+      if (pos) out.landmarks.push({ cat: lmCat, x: r1(pos.x), n: r1(pos.n), name: t.name || null });
+    }
     const isStable = t.amenity === 'stables' || t.leisure === 'horse_riding' || t.building === 'stable';
     if (isKiosk || isStable) {
       let pos = null;
       if (el.type === 'node') pos = project(el.lat, el.lon);
       else if (poly) pos = centroid(poly);
-      if (pos) (isStable ? out.stables : out.kiosks).push({ x: r1(pos.x), n: r1(pos.n ?? pos.n), name: t.name || null, kind: t.shop || t.amenity || t.leisure });
+      if (pos) (isStable ? out.stables : out.kiosks).push({ x: r1(pos.x), n: r1(pos.n ?? pos.n), name: t.name || null, kind: /pizz/i.test((t.cuisine || '') + ' ' + (t.name || '')) ? 'pizza' : t.shop || t.amenity || t.leisure });
     }
     if (!poly || poly.length < 2) continue;
 
@@ -172,11 +193,22 @@ export function parse(main, coastJson) {
       closeOpen(poly); if (poly.length >= 3) out.water.push(poly);
     } else if (t.natural === 'wood' || t.landuse === 'forest') {
       closeOpen(poly); if (poly.length >= 3) out.wood.push(poly);
-    } else if (t.landuse || t.leisure) {
+    } else if (t.natural === 'beach') {
+      closeOpen(poly); if (poly.length >= 3) out.green.push({ pts: poly, kind: 'beach' });
+    } else if (GREEN_LEISURE.has(t.leisure) || (t.landuse && !t.leisure)) {
       closeOpen(poly);
       if (poly.length >= 3) out.green.push({ pts: poly, kind: t.leisure || t.landuse });
     }
   }
+
+  const LIM = { school: 8, church: 6, mall: 3, marina: 6, beach: 8, library: 3 };
+  const kept = [];
+  for (const l of out.landmarks) {
+    if (kept.filter((k) => k.cat === l.cat).length >= LIM[l.cat]) continue;
+    if (kept.some((k) => k.cat === l.cat && Math.hypot(k.x - l.x, k.n - l.n) < 90)) continue;
+    kept.push(l);
+  }
+  out.landmarks = kept;
 
   const coastWays = ((coastJson && coastJson.elements) || [])
     .filter((e) => e.type === 'way' && e.geometry && e.geometry.length > 1)
@@ -187,13 +219,13 @@ export function parse(main, coastJson) {
   return out;
 }
 
-const CACHE_KEY = 'laajasalon-ratsut-osm-v1';
+const CACHE_KEY = 'laajasalon-ratsut-osm-v2';
 const CACHE_MS = 7 * 24 * 3600 * 1000;
 
 function readCache() {
   try {
     const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-    if (c && Date.now() - c.t < CACHE_MS && c.data && c.data.v === 1) return c.data;
+    if (c && Date.now() - c.t < CACHE_MS && c.data && c.data.v === 2) return c.data;
   } catch { /* ei välimuistia */ }
   return null;
 }

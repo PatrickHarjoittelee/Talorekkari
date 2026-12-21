@@ -87,6 +87,12 @@ export function makeDemo() {
   els.push(node(-380, -200, { amenity: 'cafe', name: 'Demokahvila Ranta' }));
   els.push(node(600, 200, { shop: 'convenience', name: 'Demomarket' }));
   els.push(node(-200, 700, { amenity: 'stables', name: 'Demotalli' }));
+  els.push(node(250, 100, { amenity: 'school', name: 'Demokoulu' }));
+  els.push(node(-600, 150, { amenity: 'place_of_worship', religion: 'christian', name: 'Demokirkko' }));
+  els.push(node(50, -300, { shop: 'mall', name: 'Demokauppakeskus' }));
+  els.push(node(-1050, -300, { leisure: 'marina', name: 'Demovenesatama' }));
+  els.push(node(900, -400, { leisure: 'bathing_place', name: 'Demouimaranta' }));
+  els.push(node(-450, -650, { amenity: 'restaurant', cuisine: 'pizza', name: 'Demopizzeria' }));
 
   return { main: { elements: els }, coast: { elements: [coastWay] } };
 }

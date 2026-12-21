@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { loadData, WORLD, project, unproject, BBOX } from './geo.js';
 import { buildWorld } from './world.js';
 import { createHorse } from './horse.js';
-import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe } from './models.js';
+import { makeStable, makeKiosk, makeHome, makeLabel, makeHorseshoe, makeBeacon } from './models.js';
+import { api, syncEnabled, getApiUrl, setApiUrl, newIdentity, randomAlias, PRESETS } from './sync.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,14 +17,20 @@ let S = {
   started: false, name: 'Salama', coat: COATS[0], coins: 12,
   stats: { food: 80, water: 80, clean: 70, energy: 100, mood: 70 },
   home: null, bonds: {}, shoes: [], dist: 0, alwaysDay: false,
+  found: [], share: true, meet: {}, invite: null, msg: null, alias: null, id: null, secret: null,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* uusi peli */ }
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* ei haittaa */ } };
+if (!S.id) Object.assign(S, newIdentity());
+if (!S.alias) S.alias = randomAlias();
+save();
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const esc = (t) => String(t).replace(/[<>&"]/g, '');
 
 // ---------- Renderöinti ----------
 const canvas = $('#c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.25 : 1.75));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 1, 3500);
 const hemi = new THREE.HemisphereLight('#cfe8ff', '#6b7d5a', 1);
@@ -49,7 +56,7 @@ function updateLighting() {
   const dusk = Math.max(0, 1 - Math.abs(elev - 2) / 8);
   const sky = NIGHT.clone().lerp(DAY, d).lerp(DUSK, dusk * 0.55);
   scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 250, 1300);
+  scene.fog = new THREE.Fog(sky, isTouch ? 180 : 250, isTouch ? 900 : 1300);
   hemi.intensity = 0.85 + 0.5 * d;
   sun.intensity = 0.2 + 0.85 * d;
   const t = new Date().toLocaleTimeString('fi-FI', { timeZone: 'Europe/Helsinki', hour: '2-digit', minute: '2-digit' });
@@ -64,9 +71,9 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
 }
 const modal = $('#modal'), card = $('#card');
-let menuBuild = null;
-function openMenu(build) { menuBuild = build; renderMenu(); modal.classList.add('open'); }
-function closeMenu() { menuBuild = null; modal.classList.remove('open'); for (const k in keys) keys[k] = false; }
+let menuBuild = null, menuLive = false;
+function openMenu(build, opts = {}) { menuBuild = build; menuLive = !!opts.live; renderMenu(); modal.classList.add('open'); }
+function closeMenu() { menuBuild = null; menuLive = false; modal.classList.remove('open'); for (const k in keys) keys[k] = false; }
 function renderMenu() {
   if (!menuBuild) return;
   const m = menuBuild();
@@ -119,17 +126,22 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyH') setHomeHere();
   if (e.code === 'KeyT' || e.code === 'Tab') openMainMenu();
+  if (e.code === 'KeyF') friendsMenu();
+  if (e.code === 'KeyC') chatMenu();
   if (e.code === 'KeyM') miniZoom = miniZoom === 1 ? 0.45 : 1;
   if (e.code === 'KeyL') { S.alwaysDay = !S.alwaysDay; updateLighting(); save(); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { camDrag = true; canvas.setPointerCapture(e.pointerId); } });
+let lastPX = 0, lastPY = 0;
+canvas.addEventListener('pointerdown', (e) => { camDrag = true; lastPX = e.clientX; lastPY = e.clientY; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', (e) => {
   if (!camDrag) return;
-  camOffYaw -= e.movementX * 0.006;
-  camPitch = clamp(camPitch + e.movementY * 0.004, 0.08, 1.2);
+  camOffYaw -= (e.clientX - lastPX) * 0.006;
+  camPitch = clamp(camPitch + (e.clientY - lastPY) * 0.004, 0.08, 1.2);
+  lastPX = e.clientX; lastPY = e.clientY;
 });
 canvas.addEventListener('pointerup', () => { camDrag = false; });
+canvas.addEventListener('pointercancel', () => { camDrag = false; });
 canvas.addEventListener('wheel', (e) => { camDist = clamp(camDist + e.deltaY * 0.01, 5, 24); e.preventDefault(); }, { passive: false });
 
 // Kosketusohjaus
@@ -167,13 +179,24 @@ let homeGroup = null, homePoi = null;
 const toWorld = (obj, x, n, h = 0) => { obj.position.set(x, 0.05, -n); obj.rotation.y = h; };
 const rand = (a, b) => a + Math.random() * (b - a);
 
+const LM = {
+  school: { name: 'Koulu', emoji: '🏫', color: '#e5a13a' },
+  church: { name: 'Kirkko', emoji: '⛪', color: '#b89be0' },
+  mall: { name: 'Kauppakeskus', emoji: '🛍️', color: '#4aa3df' },
+  beach: { name: 'Uimaranta', emoji: '🏖️', color: '#f2d16b' },
+  marina: { name: 'Venesatama', emoji: '⛵', color: '#2f9d9d' },
+  library: { name: 'Kirjasto', emoji: '📚', color: '#9bd17a' },
+};
+const FOOD = { pizza: ['🍕', 'Pizzeria', '#e0793a'], cafe: ['☕', 'Kahvila', '#a97c50'], ice_cream: ['🍦', 'Jäätelökioski', '#f08fb0'], fast_food: ['🍔', 'Pikaruoka', '#d9534f'], restaurant: ['🍽️', 'Ravintola', '#c0475a'], supermarket: ['🛒', 'Kauppa', '#4aa36a'], convenience: ['🛒', 'Kauppa', '#4aa36a'], kiosk: ['🍦', 'Kioski', '#f2c14e'] };
+
 function addPoi(type, name, x, n, group, extra = {}) {
   toWorld(group, x, n, extra.h ?? 0);
   scene.add(group);
-  const label = makeLabel((type === 'stable' ? '🐴 ' : type === 'kiosk' ? '🍦 ' : '🏠 ') + name);
-  label.position.set(x, type === 'home' ? 12 : 9, -n);
+  const emoji = extra.emoji || (type === 'stable' || type === 'homestable' ? '🐴' : type === 'home' ? '🏠' : '🍦');
+  const label = makeLabel(emoji + ' ' + name);
+  label.position.set(x, type === 'home' ? 12 : type === 'landmark' ? 33 : 9, -n);
   scene.add(label);
-  const p = { type, name, x, n, r: extra.r ?? 13, group, label };
+  const p = { type, name, x, n, r: extra.r ?? 13, group, label, emoji, color: extra.color, key: extra.key || `${type}|${name}`, cat: extra.cat };
   pois.push(p);
   return p;
 }
@@ -185,32 +208,47 @@ function placePois() {
     for (const s of arr) {
       if (out.some((o) => Math.hypot(o.x - s.x, o.n - s.n) < min)) continue;
       const f = world.findFree(s.x, s.n, 120, 5);
-      if (f) out.push({ ...f, name: s.name });
+      if (f) out.push({ ...f, name: s.name, kind: s.kind, cat: s.cat, key: `${s.tag || 'x'}|${s.name}|${Math.round(s.x / 25)},${Math.round(s.n / 25)}` });
     }
     return out;
   };
+  const defSpot = (name, la, lo, clear, tag) => {
+    const p = project(la, lo);
+    const f = world.findFree(p.x, p.n, 500, clear);
+    return f ? { ...f, name, key: `${tag}|${name}|${Math.round(p.x / 25)},${Math.round(p.n / 25)}` } : null;
+  };
   // Tallit: OpenStreetMapin tallit + omat pelitallit
-  const osmStables = spots(data.stables.map((s) => ({ ...s, name: s.name || 'Laajasalon talli' })), 150).slice(0, 3);
-  const defs = [['Pohjoistalli', 60.1805, 25.0585], ['Keskustalli', 60.1695, 25.0505], ['Rantatalli', 60.1585, 25.0465]];
+  const osmStables = spots(data.stables.map((s) => ({ ...s, name: s.name || 'Laajasalon talli', tag: 'stable' })), 150).slice(0, 3);
   const stables = [...osmStables];
-  for (const [name, la, lo] of defs) {
+  for (const [name, la, lo] of [['Pohjoistalli', 60.1805, 25.0585], ['Keskustalli', 60.1695, 25.0505], ['Rantatalli', 60.1585, 25.0465]]) {
     if (stables.length >= 3) break;
-    const p = project(la, lo);
-    const f = world.findFree(p.x, p.n, 500, 8);
-    if (f && !stables.some((o) => Math.hypot(o.x - f.x, o.n - f.n) < 200)) stables.push({ ...f, name });
+    const f = defSpot(name, la, lo, 8, 'stable');
+    if (f && !stables.some((o) => Math.hypot(o.x - f.x, o.n - f.n) < 200)) stables.push(f);
   }
-  for (const s of stables) addPoi('stable', s.name, s.x, s.n, makeStable(), { h: Math.PI / 2 * 0, r: 14 });
+  for (const s of stables) addPoi('stable', s.name, s.x, s.n, makeStable(), { r: 14, key: s.key });
 
-  const osmKiosks = spots(data.kiosks.map((s) => ({ ...s, name: s.name || 'Kioski' })), 60).slice(0, 8);
-  const kdefs = [['Rantakioski', 60.1745, 25.0525], ['Puistokioski', 60.1655, 25.0565], ['Satamakioski', 60.1615, 25.0425]];
+  // Kioskit, kaupat ja pizzeriat (oikeat OSM-paikat ensin)
+  const prio = ['kiosk', 'pizza', 'ice_cream', 'convenience', 'fast_food', 'cafe', 'supermarket', 'restaurant'];
+  const sorted = [...data.kiosks].sort((a, b) => prio.indexOf(a.kind) - prio.indexOf(b.kind));
+  const osmKiosks = spots(sorted.map((s) => ({ ...s, name: s.name || (FOOD[s.kind] || FOOD.kiosk)[1], tag: 'kiosk' })), 60).slice(0, 12);
   const kiosks = [...osmKiosks];
-  for (const [name, la, lo] of kdefs) {
+  for (const [name, la, lo] of [['Rantakioski', 60.1745, 25.0525], ['Puistokioski', 60.1655, 25.0565], ['Satamakioski', 60.1615, 25.0425]]) {
     if (kiosks.length >= 3) break;
-    const p = project(la, lo);
-    const f = world.findFree(p.x, p.n, 500, 6);
-    if (f && !kiosks.some((o) => Math.hypot(o.x - f.x, o.n - f.n) < 80)) kiosks.push({ ...f, name });
+    const f = defSpot(name, la, lo, 6, 'kiosk');
+    if (f && !kiosks.some((o) => Math.hypot(o.x - f.x, o.n - f.n) < 80)) kiosks.push({ ...f, kind: 'kiosk' });
   }
-  for (const k of kiosks) addPoi('kiosk', k.name, k.x, k.n, makeKiosk(), { r: 11 });
+  for (const k of kiosks) {
+    const [emoji, , color] = FOOD[k.kind] || FOOD.kiosk;
+    addPoi('kiosk', k.name, k.x, k.n, makeKiosk(color), { r: 11, emoji, key: k.key });
+  }
+
+  // Maamerkit: koulut, kirkot, kauppakeskus, rannat, venesatamat
+  for (const l of data.landmarks || []) {
+    const def = LM[l.cat]; if (!def) continue;
+    const f = world.findFree(l.x, l.n, 150, 5);
+    if (!f) continue;
+    addPoi('landmark', l.name || def.name, f.x, f.n, makeBeacon(def.color), { r: 18, emoji: def.emoji, color: def.color, cat: l.cat, key: `lm|${l.cat}|${l.name || ''}|${Math.round(l.x / 25)},${Math.round(l.n / 25)}` });
+  }
   if (data.demo) toast('Demoalue: oikeaa karttaa ei saatu ladattua');
 }
 
@@ -310,19 +348,34 @@ function clearFriends() {
   friends = [];
 }
 
-function kioskMenu(poi) {
+function discoveredCount() { return S.found.length; }
+function discoverTotal() { return pois.filter((p) => p.type === 'kiosk' || p.type === 'landmark').length; }
+
+function hangoutMenu(poi) {
+  const isKiosk = poi.type === 'kiosk';
   if (!friends.length || friends[0].home !== poi) spawnFriends(poi);
-  openMenu(() => ({
-    title: poi.name,
-    sub: friends.length ? `Paikalla: ${friends.map((f) => f.name).join(', ')}` : 'Ei vielä ketään paikalla',
-    items: [
-      { label: 'Osta jäätelö 🍦', note: 'Mieliala nousee', cost: 3, run: () => { if (pay(3)) { addStat('mood', 14); toast('Jäätelö maistuu! 🍦'); save(); refreshHud(); } } },
-      { label: 'Tarjoa pullat ja kahvit kavereille ☕', note: 'Vahvistaa ystävyyttä', cost: 6, run: () => { if (pay(6)) { friends.forEach((f) => { S.bonds[f.name] = (S.bonds[f.name] || 0) + 1; }); addStat('mood', 18); toast('Kaverit tykkäsivät! 💛'); save(); refreshHud(); } } },
+  openMenu(() => {
+    const real = [...remote.values()].filter((r) => Math.hypot(r.x - poi.x, r.n - poi.n) < 40).map((r) => r.name);
+    const sub = [
+      isKiosk ? 'Pysähdyspaikka' : 'Maamerkki',
+      friends.length ? `Paikalla: ${friends.map((f) => f.name).join(', ')}` : null,
+      real.length ? `Oikeat kaverit täällä: ${real.join(', ')}` : null,
+    ].filter(Boolean).join(' · ');
+    const items = [];
+    if (isKiosk) {
+      items.push(
+        { label: 'Osta herkku 🍦', note: 'Mieliala nousee', cost: 3, run: () => { if (pay(3)) { addStat('mood', 14); toast('Maistuu! 🍦'); save(); refreshHud(); } } },
+        { label: 'Tarjoa kavereille ☕', note: 'Vahvistaa ystävyyttä', cost: 6, run: () => { if (pay(6)) { friends.forEach((f) => { S.bonds[f.name] = (S.bonds[f.name] || 0) + 1; }); addStat('mood', 18); toast('Kaverit tykkäsivät! 💛'); save(); refreshHud(); } } },
+      );
+    }
+    items.push(
       { label: 'Juttele kavereiden kanssa 💬', run: () => { const f = friends[Math.floor(Math.random() * friends.length)]; if (f) { S.bonds[f.name] = (S.bonds[f.name] || 0) + 1; addStat('mood', 4); toast(`${f.name}: "${FRIEND_LINES[Math.floor(Math.random() * FRIEND_LINES.length)]}"`); save(); refreshHud(); } } },
-      { label: 'Kutsu kaverit mukaan ratsastamaan 🐎', note: 'He seuraavat sinua pari minuuttia', run: () => { friends.forEach((f) => { f.following = true; }); followUntil = performance.now() / 1000 + 150; closeMenu(); toast('Kaverit lähtevät mukaan!'); } },
-      { label: 'Ystävyydet', note: Object.keys(S.bonds).length ? Object.entries(S.bonds).map(([k, v]) => `${k} ${'♥'.repeat(Math.min(v, 6))}`).join(' · ') : 'Ei vielä ystäviä', run: () => {} },
-    ],
-  }));
+      { label: 'Kutsu paikalliset kaverit mukaan ratsastamaan 🐎', note: 'He seuraavat sinua pari minuuttia', run: () => { friends.forEach((f) => { f.following = true; }); followUntil = performance.now() / 1000 + 150; closeMenu(); toast('Kaverit lähtevät mukaan!'); } },
+    );
+    if (syncEnabled()) items.push({ label: '📣 Kutsu oikeat kaverit tänne', note: 'He näkevät kutsun ja suunnan kartalla', run: () => sendInvite(poi) });
+    items.push({ label: `🗺️ Löydetyt paikat ${discoveredCount()}/${discoverTotal()}`, run: () => {} });
+    return { title: `${poi.emoji} ${poi.name}`, sub, items };
+  }, { live: true });
 }
 
 function updateFriends(dt) {
@@ -361,11 +414,206 @@ function updateFriends(dt) {
   if (friends.length && !friends.some((f) => f.following) && friends[0].home && Math.hypot(player.x - friends[0].home.x, player.n - friends[0].home.n) > 140) clearFriends();
 }
 
+// ---------- Oikeat kaverit (Google Sheets / Apps Script) ----------
+const remote = new Map(); // koodi -> { horse, label, x, n, h, v, tx, tn, th, name, inv }
+const net = { code: null, friends: [], incoming: [], outgoing: [], ok: false, err: '' };
+let netBusy = false;
+const seenInv = {}, seenMsg = {};
+let lastMsgSent = 0;
+
+async function netTick() {
+  if (!syncEnabled() || netBusy || !started || document.hidden) return;
+  netBusy = true;
+  try {
+    const inv = S.invite && Date.now() - S.invite.t < 600000 ? S.invite : null;
+    const msg = S.msg && Date.now() - S.msg.t < 60000 ? S.msg : null;
+    const res = await api('sync', { id: S.id, secret: S.secret, name: S.alias, msg, coat: S.coat, x: player.x, n: player.n, h: player.h, v: player.v, share: S.share, inv });
+    net.code = res.code; net.friends = res.friends || []; net.incoming = res.incoming || []; net.outgoing = res.outgoing || [];
+    net.ok = true; net.err = '';
+    applyRemote(net.friends);
+  } catch (e) { net.ok = false; net.err = String(e.message || e).slice(0, 60); }
+  netBusy = false;
+}
+
+function applyRemote(list) {
+  const live = new Set();
+  for (const f of list) {
+    if (f.x == null || f.age > 90000) continue;
+    live.add(f.code);
+    let r = remote.get(f.code);
+    if (!r) {
+      const h = createHorse({ coat: /^#[0-9a-f]{6}$/i.test(f.coat) ? f.coat : '#8b5a2b', rider: '#2f9d9d' });
+      scene.add(h.group);
+      const label = makeLabel('👤 ' + f.name); label.scale.set(7, 1.5, 1); scene.add(label);
+      r = { horse: h, label, x: f.x, n: f.n, h: f.h, v: 0, tx: f.x, tn: f.n, th: f.h, name: f.name, code: f.code };
+      remote.set(f.code, r);
+      toast(`👤 ${f.name} on paikalla`);
+    }
+    r.tx = f.x; r.tn = f.n; r.th = f.h; r.name = f.name; r.inv = f.inv;
+    if (f.msg && PRESETS[f.msg.i] && seenMsg[f.code] !== f.msg.t) {
+      seenMsg[f.code] = f.msg.t;
+      showBubble(r, PRESETS[f.msg.i]);
+      toast(`💬 ${f.name}: ${PRESETS[f.msg.i]}`);
+    }
+    if (f.inv && seenInv[f.code] !== f.inv.t) { seenInv[f.code] = f.inv.t; toast(`📣 ${f.name} kutsuu: ${f.inv.name}`); }
+  }
+  for (const [c, r] of remote) if (!live.has(c)) { dropRemote(c, r); }
+}
+function dropRemote(c, r) { scene.remove(r.horse.group, r.label); if (r.bubble) scene.remove(r.bubble); remote.delete(c); }
+function showBubble(r, text) {
+  if (r.bubble) scene.remove(r.bubble);
+  const b = makeLabel(text, { accent: '#35d0ff' }); b.scale.set(10, 2.2, 1);
+  r.bubble = b; r.bubbleUntil = Date.now() + 7000;
+  scene.add(b);
+}
+
+function updateRemote(dt) {
+  const now = Date.now();
+  for (const r of remote.values()) {
+    const dx = r.tx - r.x, dn = r.tn - r.n, d = Math.hypot(dx, dn);
+    if (d > 150) { r.x = r.tx; r.n = r.tn; }
+    else if (d > 0.4) {
+      const sp = Math.min(d * 1.2, 18), st = Math.min(d, sp * dt);
+      r.x += (dx / d) * st; r.n += (dn / d) * st; r.v += (sp - r.v) * Math.min(1, dt * 4);
+    } else r.v *= 0.9;
+    const wantH = d > 1.5 ? Math.atan2(dx, -dn) : r.th;
+    let dh = wantH - r.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); r.h += dh * Math.min(1, dt * 4);
+    toWorld(r.horse.group, r.x, r.n, r.h);
+    r.horse.animate(r.v, dt);
+    r.label.position.set(r.x, 4.6, -r.n);
+    if (r.bubble) { if (now > r.bubbleUntil) { scene.remove(r.bubble); r.bubble = null; } else r.bubble.position.set(r.x, 7.2, -r.n); }
+    // Tapaamisbonus: lähelle ratsastaneet kaverit (30 min välein)
+    if (Math.hypot(r.x - player.x, r.n - player.n) < 12 && now - (S.meet[r.code] || 0) > 1800000) {
+      S.meet[r.code] = now; S.coins += 5; addStat('mood', 10); save();
+      toast(`Tapasit kaverin: ${r.name}! +5 🪙`);
+    }
+  }
+}
+
+const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+function drawFriendsHud() {
+  const el = $('#friendsHud');
+  const lines = [];
+  const heading = Math.atan2(Math.sin(player.h), -Math.cos(player.h));
+  for (const r of remote.values()) {
+    const dx = r.x - player.x, dn = r.n - player.n, d = Math.hypot(dx, dn);
+    let rel = Math.atan2(dx, dn) - heading; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    const arrow = ARROWS[(Math.round(rel / (Math.PI / 4)) + 8) % 8];
+    lines.push(`<div><b>${esc(r.name)}</b> ${arrow} ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'}${r.inv ? ' 📣 ' + esc(r.inv.name) : ''}</div>`);
+  }
+  el.innerHTML = lines.length ? '<div class="ttl">Kaverit kartalla</div>' + lines.join('') : '';
+  el.style.display = lines.length && started ? 'block' : 'none';
+}
+
+function sendInvite(poi) {
+  S.invite = { key: poi.key, name: poi.name, t: Date.now() };
+  save(); netTick();
+  toast(`📣 Kutsu lähetetty: ${poi.name}`);
+}
+
+async function addByCode(code) {
+  try {
+    await api('addFriend', { id: S.id, secret: S.secret, code });
+    toast('Pyyntö lähetetty. Jos koodi on voimassa, näette toisenne, kun kaveri lisää sinut takaisin.');
+    netTick();
+  } catch (e) { toast(String(e.message || e)); }
+}
+
+function friendsMenu() {
+  if (!syncEnabled()) return connectMenu();
+  netTick();
+  openMenu(() => {
+    const items = [];
+    for (const f of net.incoming) items.push({ label: `🔔 Kaveripyyntö: ${f.name}`, note: 'Hyväksy vain, jos tunnet hänet ja hän on kertonut aliaksensa', run: () => incomingMenu(f) });
+    for (const f of net.friends) {
+      const on = f.age < 45000;
+      items.push({
+        label: `${on ? '🟢' : '⚪'} ${f.name}`,
+        note: on ? (f.x == null ? 'Sijainti ei jaossa' : `${Math.round(Math.hypot(f.x - player.x, f.n - player.n))} m päässä`) : `Viimeksi nähty ${Math.max(1, Math.round(f.age / 60000))} min sitten`,
+        run: () => friendMenu(f),
+      });
+    }
+    for (const f of net.outgoing) items.push({ label: `⏳ ${f.name}`, note: 'Odottaa, että hän lisää sinut takaisin', run: () => {}, disabled: true });
+    if (!items.length) items.push({ label: 'Ei vielä kavereita', note: 'Lisää kaveri koodilla alta', run: () => {}, disabled: true });
+    items.push(
+      { label: '💬 Pikaviestit (C)', run: () => chatMenu() },
+      { label: '➕ Lisää kaveri koodilla', run: () => addFriendMenu() },
+      { label: S.share ? '📍 Sijainnin jako: päällä' : '🙈 Sijainnin jako: pois', note: 'Vain molemminpuolin lisätyt kaverit näkevät sinut', run: () => { S.share = !S.share; save(); netTick(); } },
+      { label: '🎲 Arvo uusi alias', note: `Nykyinen: ${S.alias}. Kaverit näkevät muutoksen.`, run: () => { S.alias = randomAlias(); save(); netTick(); toast('Uusi alias: ' + S.alias); } },
+      { label: '⚙️ Yhteysosoite', run: () => connectMenu() },
+      { label: '← Takaisin', run: () => openMainMenu() },
+    );
+    return { title: 'Kaverit', sub: `Aliasisi: ${S.alias} · kaverikoodisi: ${net.code || (net.err ? '—' : 'haetaan…')}${net.err ? ' · ' + net.err : ''}`, items };
+  }, { live: true });
+}
+
+function incomingMenu(f) {
+  openMenu(() => ({
+    title: f.name,
+    sub: 'Kaveripyyntö. Näet toisenne vasta, kun hyväksyt.',
+    items: [
+      { label: '✅ Hyväksy', run: async () => { await addByCode(f.code); friendsMenu(); } },
+      { label: '🚫 Hylkää', run: async () => { try { await api('removeFriend', { id: S.id, secret: S.secret, code: f.code }); } catch (e) { toast(String(e.message || e)); } await netTick(); friendsMenu(); } },
+      { label: '← Takaisin', run: () => friendsMenu() },
+    ],
+  }));
+}
+
+function sendPreset(i) {
+  if (Date.now() - lastMsgSent < 3000) { toast('Odota hetki ennen seuraavaa viestiä'); return; }
+  lastMsgSent = Date.now();
+  S.msg = { i, t: Date.now() }; save(); netTick();
+  toast('💬 Lähetetty: ' + PRESETS[i]);
+  closeMenu();
+}
+function chatMenu() {
+  if (!syncEnabled()) { toast('Pikaviestit vaativat yhteyden kavereihin'); return friendsMenu(); }
+  openMenu(() => ({
+    title: 'Pikaviestit', sub: 'Valmiita viestejä. Vapaata kirjoitusta ei ole.',
+    items: [...PRESETS.map((t, i) => ({ label: t, run: () => sendPreset(i) })), { label: '← Takaisin', run: () => friendsMenu() }],
+  }));
+}
+
+function friendMenu(f) {
+  openMenu(() => ({
+    title: f.name,
+    sub: f.age < 45000 ? 'Paikalla' : 'Ei paikalla juuri nyt',
+    items: [
+      { label: '🧭 Pikamatka kaverin luo', disabled: f.x == null || f.age > 90000, note: f.x == null ? 'Sijainti ei jaossa' : undefined, run: () => teleport(f.x, f.n, f.name) },
+      { label: '🗑️ Poista kaveri', run: async () => { try { await api('removeFriend', { id: S.id, secret: S.secret, code: f.code }); } catch (e) { toast(String(e.message || e)); } await netTick(); friendsMenu(); } },
+      { label: '← Takaisin', run: () => friendsMenu() },
+    ],
+  }));
+}
+
+function addFriendMenu() {
+  const node = document.createElement('div');
+  node.innerHTML = `<input type="text" id="fc" maxlength="10" placeholder="Kaverin koodi" autocapitalize="characters" autocomplete="off"><p class="note">Sinun koodisi: <b>${esc(net.code || '…')}</b>. Anna koodisi ja aliaksesi (<b>${esc(S.alias)}</b>) vain sellaiselle kaverille, jonka kanssa muutenkin viestit tai soitat, ja pyydä hänen koodinsa samalla tavalla. Pelissä ei ole vapaata chattia, vain valmiita viestejä.</p>`;
+  const go = document.createElement('button');
+  go.className = 'item'; go.textContent = 'Lähetä kaveripyyntö';
+  go.onclick = async () => { const c = node.querySelector('#fc').value.trim(); if (c) { await addByCode(c); friendsMenu(); } };
+  node.append(go);
+  openMenu(() => ({ title: 'Lisää kaveri', sub: 'Syötä kaverin koodi', node, items: [{ label: '← Takaisin', run: () => friendsMenu() }] }));
+}
+
+function connectMenu() {
+  const node = document.createElement('div');
+  node.innerHTML = `<input type="text" id="au" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(getApiUrl())}" autocomplete="off"><p class="note">Kavereiden löytäminen vaatii Google Sheets -pohjaisen palvelun (ohje tiedostossa README.md, koodi kansiossa apps-script/). Ilman osoitetta peli toimii yksin. Palveluun lähetetään vain nimi, hevosen väri ja pelimaailman sijainti, ja vain jos sijainnin jako on päällä.</p>`;
+  openMenu(() => ({
+    title: 'Yhteys kavereihin', sub: syncEnabled() ? 'Yhteysosoite on asetettu' : 'Ei yhteysosoitetta', node,
+    items: [
+      { label: 'Tallenna ja yhdistä', run: () => { setApiUrl(node.querySelector('#au').value); toast(syncEnabled() ? 'Yhdistetään…' : 'Yhteys katkaistu'); closeMenu(); if (syncEnabled()) { netT = 5; setTimeout(friendsMenu, 400); } } },
+      { label: 'Katkaise yhteys', disabled: !syncEnabled(), run: () => { setApiUrl(''); for (const [c, r] of remote) dropRemote(c, r); toast('Yhteys katkaistu'); closeMenu(); } },
+      { label: '← Takaisin', run: () => openMainMenu() },
+    ],
+  }));
+}
+
 // ---------- Valikot ----------
 function interact() {
   if (menuBuild || !nearest) return;
   if (nearest.type === 'stable' || nearest.type === 'homestable') stableMenu(nearest);
-  else if (nearest.type === 'kiosk') kioskMenu(nearest);
+  else if (nearest.type === 'kiosk' || nearest.type === 'landmark') hangoutMenu(nearest);
   else if (nearest.type === 'home') openMainMenu();
 }
 
@@ -385,7 +633,7 @@ function travelMenu() {
     items: [
       ...(S.home ? [{ label: '🏠 Koti', run: () => teleport(S.home.x, S.home.n, 'koti') }, { label: '🐴 Kotitalli', run: () => teleport(S.home.sx, S.home.sn, 'kotitalli') }] : []),
       ...pois.filter((p) => p.type === 'stable').map((p) => ({ label: '🐴 ' + p.name, run: () => teleport(p.x, p.n, p.name) })),
-      ...pois.filter((p) => p.type === 'kiosk').map((p) => ({ label: '🍦 ' + p.name, run: () => teleport(p.x, p.n, p.name) })),
+      ...pois.filter((p) => p.type === 'kiosk' || p.type === 'landmark').map((p) => ({ label: p.emoji + ' ' + p.name, run: () => teleport(p.x, p.n, p.name) })),
       { label: '← Takaisin', run: () => openMainMenu() },
     ],
   }));
@@ -435,6 +683,8 @@ function openMainMenu() {
     title: 'Valikko',
     sub: `${S.name} · 🪙 ${Math.floor(S.coins)} · hevosenkenkiä ${S.shoes.length}/${shoes.length}`,
     items: [
+      { label: '💬 Pikaviestit (C)', run: () => chatMenu() },
+      { label: '👥 Kaverit (F)', note: syncEnabled() ? 'Löydä oikeat kaverit kartalta' : 'Ota käyttöön yhteysosoitteella', run: () => friendsMenu() },
       { label: '🧭 Pikamatka', run: () => travelMenu() },
       { label: '🏠 Aseta koti tähän (H)', note: 'Rakentaa kodin ja oman tallin tähän lähelle', run: () => { setHomeHere(); } },
       { label: '📍 Hae kotiosoite', run: () => addressMenu() },
@@ -515,12 +765,17 @@ function updatePois() {
   let best = 1e9;
   for (const p of pois) {
     const d = Math.hypot(p.x - player.x, p.n - player.n);
-    p.label.visible = d < 260;
+    p.label.visible = d < (p.type === 'landmark' ? 420 : 260);
+    if (p.group.userData.gem) p.group.userData.gem.rotation.y += 0.02;
+    if ((p.type === 'kiosk' || p.type === 'landmark') && d < p.r * 1.3 && !S.found.includes(p.key)) {
+      S.found.push(p.key); S.coins += 8; save();
+      toast(`${p.emoji} Löysit paikan: ${p.name} +8 🪙 (${S.found.length}/${discoverTotal()})`);
+    }
     if (d < p.r && d < best) { best = d; nearest = p; }
   }
   const el = $('#prompt');
   if (nearest && !menuBuild) {
-    const what = nearest.type === 'kiosk' ? 'tapaa kaverit' : nearest.type === 'home' ? 'avaa valikko' : 'hoida hevosta';
+    const what = nearest.type === 'kiosk' || nearest.type === 'landmark' ? 'tapaa kaverit' : nearest.type === 'home' ? 'avaa valikko' : 'hoida hevosta';
     el.innerHTML = `<kbd>E</kbd> ${nearest.name} — ${what}`;
     el.style.display = 'block';
   } else el.style.display = 'none';
@@ -553,7 +808,7 @@ function drawMini() {
   const pt = (x, n) => [(x - WORLD.minX) / ms - px, (WORLD.maxN - n) / ms - py];
   for (const p of pois) {
     const [x, y] = pt(p.x, p.n);
-    c.fillStyle = p.type === 'kiosk' ? '#f2b84b' : p.type === 'home' ? '#4aa3df' : '#d6453d';
+    c.fillStyle = p.color || (p.type === 'kiosk' ? '#f2b84b' : p.type === 'home' ? '#4aa3df' : '#d6453d');
     c.beginPath(); c.arc(x, y, 5 / miniZoom, 0, 7); c.fill();
     c.strokeStyle = '#fff'; c.lineWidth = 1.5 / miniZoom; c.stroke();
   }
@@ -561,6 +816,17 @@ function drawMini() {
   for (const s of shoes) if (s.group.visible) { const [x, y] = pt(s.x, s.n); c.fillRect(x - 1.5, y - 1.5, 3 / miniZoom + 1, 3 / miniZoom + 1); }
   c.fillStyle = '#5ad06a';
   for (const f of friends) { const [x, y] = pt(f.x, f.n); c.beginPath(); c.arc(x, y, 3 / miniZoom, 0, 7); c.fill(); }
+  // Oikeat kaverit ja kutsut
+  const pulse = 7 + 3 * Math.sin(performance.now() / 250);
+  for (const r of remote.values()) {
+    const [x, y] = pt(r.x, r.n);
+    c.fillStyle = '#35d0ff'; c.strokeStyle = '#fff'; c.lineWidth = 2 / miniZoom;
+    c.beginPath(); c.arc(x, y, 5.5 / miniZoom, 0, 7); c.fill(); c.stroke();
+    if (r.inv) {
+      const t = pois.find((p) => p.key === r.inv.key);
+      if (t) { const [tx, ty] = pt(t.x, t.n); c.strokeStyle = '#ff5ea8'; c.lineWidth = 3 / miniZoom; c.beginPath(); c.arc(tx, ty, pulse / miniZoom, 0, 7); c.stroke(); }
+    }
+  }
   c.restore();
   // Pelaajan nuoli (pohjoinen ylhäällä)
   c.save(); c.translate(W / 2, W / 2); c.rotate(player.h - Math.PI);
@@ -584,14 +850,15 @@ function beginGame() {
   if (!S.home) setTimeout(() => toast('Vinkki: paina H, niin saat oman kodin ja kotitallin'), 3000);
 }
 
-let last = performance.now(), saveT = 0, hudT = 0;
+let last = performance.now(), saveT = 0, hudT = 0, netT = 5;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (started) {
-    updatePlayer(dt); updateCamera(dt); updatePois(); updateFriends(dt);
+    updatePlayer(dt); updateCamera(dt); updatePois(); updateFriends(dt); updateRemote(dt);
     hudT += dt; saveT += dt;
-    if (hudT > 0.25) { hudT = 0; refreshHud(); drawMini(); }
+    if (hudT > 0.25) { hudT = 0; refreshHud(); drawMini(); drawFriendsHud(); if (menuLive && menuBuild) renderMenu(); }
+    netT += dt; if (netT > 6) { netT = 0; netTick(); }
     if (saveT > 8) { saveT = 0; save(); }
     if (!(updatePois.warned) && Math.min(...Object.values(S.stats)) < 15) { updatePois.warned = true; toast(`${S.name} tarvitsee hoitoa — käy tallilla`); setTimeout(() => { updatePois.warned = false; }, 60000); }
   }
@@ -610,7 +877,7 @@ function loop(now) {
     $('#loading').style.display = 'none';
     requestAnimationFrame(loop);
     if (S.started) beginGame(); else startMenu();
-    window.__game = { player, S, world, pois, shoes, get friends() { return friends; }, scene, camera, renderer, keys };
+    window.__game = { player, S, world, pois, shoes, remote, net, netTick, get friends() { return friends; }, scene, camera, renderer, keys };
   } catch (e) {
     console.error(e);
     status('Virhe: ' + e.message);

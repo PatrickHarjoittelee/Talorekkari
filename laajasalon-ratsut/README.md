@@ -36,10 +36,34 @@ python3 -m http.server 8000
 
 Kosketuslaitteella: ruudun joystick, Laukka-, E- ja valikkopainikkeet.
 
+- **Maamerkit:** koulut, kirkot, kauppakeskus, uimarannat, venesatamat, kirjasto sekä oikeat kioskit, kaupat ja pizzeriat haetaan OpenStreetMapista. Majakat näkyvät kauas, ja uuden paikan löytäminen antaa kolikoita.
 - **Hoitotallit:** ruoki, juota, harjaa, lepuuta. Kotitalli on ilmainen.
 - **Kioskit:** kaverit saapuvat, voit tarjota jäätelöä tai kahvit, jutella ja kutsua heidät mukaan ratsastamaan.
 - **Koti:** H-näppäimellä paikan päällä tai osoitehaulla (Nominatim).
 - **Kolikot** tulevat ratsastamisesta ja 24 kultaisesta hevosenkengästä.
+
+## Kaverit (valinnainen)
+
+Peli toimii yksin ilman palvelua. Oikeiden kavereiden löytämiseen tarvitaan ohut Google Sheets -pohjainen palvelu, joka on aina käytössä vain, jos pelaaja antaa sen osoitteen.
+
+**Käyttöönotto (noin 5 min):**
+1. Luo uusi Google Sheets -taulukko, avaa Laajennukset > Apps Script ja liitä `apps-script/Code.gs`.
+2. Deploy > New deployment > Web app (Execute as: Me, Access: Anyone). Kopioi `/exec`-osoite.
+3. Peli: `T` > Kaverit > Yhteysosoite. Taulukkoon syntyvät välilehdet `players` ja `friends`.
+
+**Tietosuojan ja lasten turvallisuuden periaatteet:**
+- Pelissä näkyy vain **satunnainen alias** (esim. "Tuulinen Hylje 28"). Palvelin hylkää kaiken muun nimen.
+- Oikea henkilö tunnistetaan vain pelin ulkopuolella: kaverit vaihtavat kaverikoodin ja aliaksen siellä, missä he muutenkin viestivät tai soittavat.
+- Kaveruus vaatii molemminpuolisen lisäyksen. Pelaajia ei voi hakea eikä selata, ja palvelin vastaa kaveripyyntöön aina samalla tavalla, joten se ei paljasta koodin olemassaoloa.
+- Chatti on **vain valmiita pikaviestejä** (`C`). Verkon yli kulkee vain viestin numero, ei vapaata tekstiä.
+- Sijainti on pelimaailman sijainti (ei GPS) ja näkyy vain molemminpuolisille kavereille. Sijainnin jaon voi kytkeä pois.
+- Kotiosoitteen koordinaatit pysyvät omassa selaimessa eikä niitä jaeta.
+
+Paikallinen testipalvelin: `node dev/mock-api.js` (osoite `http://localhost:8790`).
+
+## Puhelimella
+
+Kosketusohjaus: joystick, Laukka- ja E-painikkeet sekä valikko. Kameraa käännetään vetämällä näytöstä. Pikselitiheys ja näkyvyysetäisyys on kevennetty kosketuslaitteilla.
 
 ## Lähteet ja lisenssit
 

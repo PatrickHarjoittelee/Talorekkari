@@ -129,12 +129,14 @@ export function buildWorld(scene, data) {
   }
 
   const parks = data.green.filter((g) => ['park', 'garden', 'common', 'village_green', 'recreation_ground', 'nature_reserve', 'grass', 'meadow'].includes(g.kind));
+  const beaches = data.green.filter((g) => g.kind === 'beach');
   const pitches = data.green.filter((g) => ['pitch', 'playground'].includes(g.kind));
   const graves = data.green.filter((g) => g.kind === 'cemetery');
   for (const [polys, color, y, layer] of [
     [parks.map((g) => g.pts), '#9fcb80', 0.02, 1],
     [graves.map((g) => g.pts), '#8ab07c', 0.02, 1],
     [data.wood, '#5f9a5a', 0.03, 2],
+    [beaches.map((g) => g.pts), '#ead9a0', 0.035, 2],
     [pitches.map((g) => g.pts), '#c7b777', 0.04, 3],
     [data.water, '#3f86b0', 0.05, 4],
   ]) {

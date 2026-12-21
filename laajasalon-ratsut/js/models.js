@@ -124,3 +124,17 @@ export function makeHorseshoe() {
   g.add(m);
   return g;
 }
+
+// Kaukaa näkyvä majakka maamerkin kohdalla
+export function makeBeacon(color = '#f2b84b') {
+  const g = new THREE.Group();
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 26, 8), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false }));
+  beam.position.y = 13;
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.5), new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.5 }));
+  gem.position.y = 27.5;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.25, 6, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.4;
+  g.add(beam, gem, ring);
+  g.userData.gem = gem;
+  return g;
+}

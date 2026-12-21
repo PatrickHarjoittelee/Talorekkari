@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#10243a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Laajasalon Ratsut</title>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
@@ -10,7 +13,7 @@
 <style>
   :root { --panel: rgba(16, 26, 36, .82); --gold: #f2b84b; --txt: #f4f1ea; --dim: #aab6c0; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1426; color: var(--txt); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; background: #0b1426; color: var(--txt); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
   canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .panel { background: var(--panel); border-radius: 14px; backdrop-filter: blur(6px); }
 
@@ -33,6 +36,9 @@
   #mini canvas { width: 100%; height: 100%; display: block; }
   #clock { position: fixed; right: 12px; top: 204px; z-index: 5; width: 184px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000a; }
 
+  #friendsHud { position: fixed; left: 12px; top: 170px; z-index: 5; padding: 8px 12px; font-size: 13px; display: none; min-width: 170px; }
+  #friendsHud .ttl { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 3px; }
+  #friendsHud b { color: #35d0ff; }
   #prompt { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; padding: 10px 18px; font-size: 16px; display: none; text-align: center; }
   #prompt kbd, .help kbd { background: #ffffff26; border: 1px solid #fff4; border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; font: 600 13px system-ui; }
   #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 9; padding: 10px 18px; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: 80vw; }
@@ -63,7 +69,9 @@
   #touch .btn { position: absolute; pointer-events: auto; width: 62px; height: 62px; border-radius: 50%; background: #0008; border: 2px solid #fff6; color: #fff; font: 700 15px system-ui; display: flex; align-items: center; justify-content: center; }
   #stick { position: absolute; left: 22px; bottom: 36px; width: 130px; height: 130px; border-radius: 50%; background: #ffffff18; border: 2px solid #fff4; pointer-events: auto; touch-action: none; }
   #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: #ffffff66; }
-  @media (pointer: coarse) { #touch { display: block; } .help { display: none; } #hud { width: 170px; } #mini { width: 130px; height: 130px; } #clock { display: none; } #prompt { bottom: 180px; } }
+  @media (pointer: coarse) {
+    #friendsHud { top: 120px; font-size: 12px; min-width: 150px; }
+    #card { padding: 14px; } #card button.item { padding: 14px; } #touch { display: block; } .help { display: none; } #hud { width: 170px; } #mini { width: 130px; height: 130px; } #clock { display: none; } #prompt { bottom: 180px; } }
 </style>
 </head>
 <body>
@@ -84,12 +92,13 @@
   <div class="stat" data-k="energy">Energia<b><i style="background:#b7d65a"></i></b></div>
   <div class="stat" data-k="mood">Mieliala<b><i style="background:#e87fb0"></i></b></div>
 </div>
+<div id="friendsHud" class="panel"></div>
 <div id="mini" hidden><canvas id="miniCanvas" width="184" height="184"></canvas></div>
 <div id="clock" hidden></div>
 <div id="prompt" class="panel"></div>
 <div id="toast" class="panel"></div>
 <div class="help panel" id="help" hidden>
-  <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ratsasta · <kbd>Shift</kbd> laukka · <kbd>E</kbd> talli/kioski · <kbd>H</kbd> aseta koti · <kbd>T</kbd> valikko · <kbd>M</kbd> kartta · <kbd>L</kbd> valo · hiirellä kamera
+  <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ratsasta · <kbd>Shift</kbd> laukka · <kbd>E</kbd> talli/kioski · <kbd>H</kbd> aseta koti · <kbd>T</kbd> valikko · <kbd>F</kbd> kaverit · <kbd>C</kbd> pikaviesti · <kbd>M</kbd> kartta · <kbd>L</kbd> valo · hiirellä kamera
 </div>
 <div class="attr">Kartta © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMapin tekijät</a></div>
 
