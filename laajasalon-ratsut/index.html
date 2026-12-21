@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Laajasalon Ratsut</title>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<style>
+  :root { --panel: rgba(16, 26, 36, .82); --gold: #f2b84b; --txt: #f4f1ea; --dim: #aab6c0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1426; color: var(--txt); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .panel { background: var(--panel); border-radius: 14px; backdrop-filter: blur(6px); }
+
+  #loading { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: linear-gradient(#10243a, #1f4a5e); text-align: center; padding: 24px; }
+  #loading h1 { margin: 0; font-size: 34px; letter-spacing: .5px; }
+  #loading .bar { width: min(320px, 70vw); height: 6px; background: #ffffff22; border-radius: 6px; overflow: hidden; }
+  #loading .bar i { display: block; height: 100%; width: 40%; background: var(--gold); animation: slide 1.2s infinite ease-in-out; }
+  @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+  #status { color: var(--dim); min-height: 1.4em; }
+
+  #hud { position: fixed; left: 12px; top: 12px; width: 210px; padding: 10px 12px; z-index: 5; }
+  #hud .name { font-weight: 700; display: flex; justify-content: space-between; margin-bottom: 6px; }
+  #hud .coins { color: var(--gold); }
+  .stat { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 3px 0; font-size: 12px; color: var(--dim); }
+  .stat b { display: block; height: 7px; border-radius: 5px; background: #ffffff1c; overflow: hidden; }
+  .stat b i { display: block; height: 100%; border-radius: 5px; transition: width .3s; }
+  .low i { background: #e5605a !important; }
+
+  #mini { position: fixed; right: 12px; top: 12px; z-index: 5; width: 184px; height: 184px; border-radius: 50%; border: 3px solid #fff8; overflow: hidden; background: #3f86b0; }
+  #mini canvas { width: 100%; height: 100%; display: block; }
+  #clock { position: fixed; right: 12px; top: 204px; z-index: 5; width: 184px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000a; }
+
+  #prompt { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; padding: 10px 18px; font-size: 16px; display: none; text-align: center; }
+  #prompt kbd, .help kbd { background: #ffffff26; border: 1px solid #fff4; border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; font: 600 13px system-ui; }
+  #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 9; padding: 10px 18px; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: 80vw; }
+  #toast.show { opacity: 1; }
+
+  .help { position: fixed; left: 12px; bottom: 10px; z-index: 4; padding: 7px 12px; font-size: 12px; color: var(--dim); max-width: min(560px, calc(100vw - 24px)); }
+  .attr { position: fixed; right: 8px; bottom: 6px; z-index: 4; font-size: 11px; color: #fff; text-shadow: 0 1px 3px #000c; }
+  .attr a { color: #fff; }
+
+  #modal { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: #0006; padding: 12px; }
+  #modal.open { display: flex; }
+  #card { width: min(460px, 100%); max-height: 90vh; overflow: auto; padding: 18px; }
+  #card h2 { margin: 0 0 2px; font-size: 22px; }
+  #card .sub { color: var(--dim); margin: 0 0 12px; }
+  #card button.item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; margin: 6px 0; padding: 11px 14px; border: 0; border-radius: 10px; background: #ffffff18; color: var(--txt); font: inherit; text-align: left; cursor: pointer; }
+  #card button.item:hover:not(:disabled) { background: #ffffff2e; }
+  #card button.item:disabled { opacity: .45; cursor: not-allowed; }
+  #card button.item small { color: var(--dim); display: block; font-size: 12px; }
+  #card .cost { color: var(--gold); white-space: nowrap; font-weight: 600; }
+  #card .close { margin-top: 10px; color: var(--dim); font-size: 12px; text-align: center; }
+  #card input[type=text] { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #fff4; background: #0006; color: #fff; font: inherit; }
+  .swatches { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  .swatches span { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
+  .swatches span.sel { border-color: #fff; }
+  .note { font-size: 12px; color: var(--dim); margin: 6px 0; }
+
+  #touch { position: fixed; inset: 0; z-index: 7; display: none; pointer-events: none; }
+  #touch .btn { position: absolute; pointer-events: auto; width: 62px; height: 62px; border-radius: 50%; background: #0008; border: 2px solid #fff6; color: #fff; font: 700 15px system-ui; display: flex; align-items: center; justify-content: center; }
+  #stick { position: absolute; left: 22px; bottom: 36px; width: 130px; height: 130px; border-radius: 50%; background: #ffffff18; border: 2px solid #fff4; pointer-events: auto; touch-action: none; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: #ffffff66; }
+  @media (pointer: coarse) { #touch { display: block; } .help { display: none; } #hud { width: 170px; } #mini { width: 130px; height: 130px; } #clock { display: none; } #prompt { bottom: 180px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="loading">
+  <h1>🐴 Laajasalon Ratsut</h1>
+  <div>Ratsasta oikeassa Laajasalossa.</div>
+  <div class="bar"><i></i></div>
+  <div id="status">Käynnistetään…</div>
+</div>
+
+<div id="hud" class="panel" hidden>
+  <div class="name"><span id="hName">Hevonen</span><span class="coins">🪙 <span id="hCoins">0</span></span></div>
+  <div class="stat" data-k="food">Ruoka<b><i style="background:#e0a23c"></i></b></div>
+  <div class="stat" data-k="water">Vesi<b><i style="background:#4aa3df"></i></b></div>
+  <div class="stat" data-k="clean">Puhtaus<b><i style="background:#8fd6c2"></i></b></div>
+  <div class="stat" data-k="energy">Energia<b><i style="background:#b7d65a"></i></b></div>
+  <div class="stat" data-k="mood">Mieliala<b><i style="background:#e87fb0"></i></b></div>
+</div>
+<div id="mini" hidden><canvas id="miniCanvas" width="184" height="184"></canvas></div>
+<div id="clock" hidden></div>
+<div id="prompt" class="panel"></div>
+<div id="toast" class="panel"></div>
+<div class="help panel" id="help" hidden>
+  <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ratsasta · <kbd>Shift</kbd> laukka · <kbd>E</kbd> talli/kioski · <kbd>H</kbd> aseta koti · <kbd>T</kbd> valikko · <kbd>M</kbd> kartta · <kbd>L</kbd> valo · hiirellä kamera
+</div>
+<div class="attr">Kartta © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMapin tekijät</a></div>
+
+<div id="touch">
+  <div id="stick"><i></i></div>
+  <div class="btn" id="tGallop" style="right:20px;bottom:128px">Laukka</div>
+  <div class="btn" id="tAct" style="right:96px;bottom:44px">E</div>
+  <div class="btn" id="tMenu" style="right:20px;bottom:44px">☰</div>
+</div>
+
+<div id="modal"><div id="card" class="panel"></div></div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
