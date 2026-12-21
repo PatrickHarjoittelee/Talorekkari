@@ -100,6 +100,26 @@ input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;ba
 input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--inset);border:1px solid var(--line)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--tc,var(--accent));border:2px solid var(--body);margin-top:-8px}
 input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--tc,var(--accent));border:2px solid var(--body)}
+.trow{grid-column:1/-1;display:flex;gap:8px}
+.trow .tbtn{flex:1;min-height:44px}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:14px;width:min(92vw,460px);max-height:88vh;overflow:auto;font:inherit}
+dialog::backdrop{background:rgba(2,12,13,.72)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
+.dlg-head h2{margin:0;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.dlg-x{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--inset);color:var(--ink);font-size:22px;line-height:1}
+.dlg-status{margin-top:10px}
+.set-opts{margin-bottom:12px}
+.inlane#pad-panel{border:0;background:transparent;padding:4px 0 0;border-radius:0}
+.inlane .head,.inlane .target{display:none}
+.piano{position:relative;display:flex;height:132px;touch-action:none;-webkit-user-select:none;user-select:none}
+.piano[hidden],.pads[hidden]{display:none}
+.pk-w{flex:1;min-width:0;position:relative;border:1px solid #0a2325;border-radius:0 0 8px 8px;background:#e9f0ec;color:#0a2325;padding:0;touch-action:none;display:flex;align-items:flex-end;justify-content:center;font-family:var(--font-mono);font-size:11px;font-weight:600;padding-bottom:6px}
+.pk-w.inscale::after{content:"";position:absolute;top:8px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--tc,var(--accent));opacity:.7}
+.pk-w.root{background:color-mix(in srgb,var(--tc,var(--accent)) 35%,#e9f0ec)}
+.pk-b{position:absolute;top:0;height:62%;width:6.4%;z-index:2;border:1px solid #000;border-radius:0 0 6px 6px;background:#0d1f21;padding:0;touch-action:none}
+.pk-b.inscale{background:color-mix(in srgb,var(--tc,var(--accent)) 28%,#0d1f21)}
+.pk-w.down{background:var(--tc,var(--accent))}
+.pk-b.down{background:var(--tc,var(--accent))}
 .opts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 18px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--inset)}
 .seg button{border:0;background:transparent;padding:7px 12px;font-size:14px;font-weight:600;color:var(--muted);border-right:1px solid var(--line);min-width:44px}
@@ -262,53 +282,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     <div style="grid-column:1/-1"><input type="range" id="bpm" min="60" max="180" step="1" value="96" aria-label="Tempo"></div>
     <div class="opts">
       <div><span class="lab">Silmukan pituus</span><div class="seg" id="seg-bars"></div></div>
-      <div><span class="lab">Padien tahdistus</span><div class="seg" id="seg-quant"></div></div>
-      <div><span class="lab">Mikkiraidat</span><div class="seg" id="seg-micsync"></div></div>
-      <div><span class="lab">Klik</span><div class="seg" id="seg-click"></div></div>
-      <div><span class="lab">Kuulokemoodi</span><div class="seg" id="seg-mon"></div></div>
     </div>
-    <div class="latbox">
-      <div class="lat-top"><span class="lab">Kaiku kaikille</span><output id="rev-val" for="rev">20 %</output></div>
-      <div class="lat-row">
-        <input type="range" id="rev" min="0" max="100" step="1" value="20" aria-label="Kaiun määrä kaikille raidoille">
-        <div class="seg" id="seg-rev"></div>
-      </div>
-    </div>
-    <div class="latbox">
-      <div class="lat-top"><span class="lab">Mikin viivekorjaus</span><output id="lat-val" for="lat">0 ms</output></div>
-      <div class="lat-row">
-        <input type="range" id="lat" min="-200" max="300" step="5" value="0" aria-label="Mikin viivekorjaus millisekunteina">
-        <button class="tbtn" id="lat-measure" type="button">Mittaa</button>
-      </div>
-      <p class="hint">Jos nauhoitus kuuluu rytmin perässä, nosta arvoa. Jos se kuuluu edellä, laske. Mittaa soittaa napsahduksia kaiuttimesta ja kuuntelee ne mikrofonilla, joten käytä kovaa äänenvoimakkuutta ja irrota kuulokkeet.</p>
+    <div class="trow">
+      <button class="tbtn" id="open-proj" type="button">Projekti ja vienti</button>
+      <button class="tbtn" id="open-set" type="button">Asetukset</button>
     </div>
   </section>
 
   <p class="status" id="status" role="status"></p>
-
-  <section class="panel" aria-label="Projekti">
-    <div class="head"><h2>Projekti</h2>
-      <div class="tools">
-        <button class="tbtn" id="proj-new" type="button">Uusi</button>
-        <button class="tbtn" id="proj-open" type="button" aria-expanded="false" aria-controls="proj-list">Avaa</button>
-      </div>
-    </div>
-    <div class="proj-row">
-      <input class="txt" id="proj-name" type="text" maxlength="40" placeholder="Projektin nimi" aria-label="Projektin nimi" autocomplete="off">
-      <button class="tbtn solid" id="proj-save" type="button">Tallenna</button>
-    </div>
-    <p class="hint" id="proj-state">Tallennus on käynnistymässä…</p>
-    <ul class="proj-list" id="proj-list" hidden></ul>
-    <div class="exp">
-      <span class="lab">Vie ja jaa</span>
-      <div class="exp-row">
-        <select id="exp-fmt" aria-label="Tiedostomuoto"><option value="mp3">MP3, pieni</option><option value="wav">WAV, häviötön</option><option value="mp4v">MP4-video, pysty</option><option value="mp4s">MP4-video, neliö</option></select>
-        <select id="exp-reps" aria-label="Kuinka monta kierrosta viedään"><option value="1">1 kierros</option><option value="2">2 kierrosta</option><option value="4" selected>4 kierrosta</option><option value="8">8 kierrosta</option><option value="song">Koko esitys</option></select>
-        <button class="tbtn solid big" id="exp-go" type="button">Vie ja jaa</button>
-      </div>
-      <p class="hint">Vienti yhdistää rumpukoneen, soitinraidat ja soivat mikkiraidat yhdeksi tiedostoksi. Puhelimessa jakovalikosta valitaan esimerkiksi WhatsApp tai Facebook. Instagram, YouTube ja TikTok tarvitsevat videon: valitse MP4. Video kuvataan reaaliajassa, joten pidä sovellus auki ja näyttö päällä sen ajan.</p>
-    </div>
-  </section>
 
   <section class="panel" aria-label="Esitys">
     <div class="head"><h2>Esitys</h2>
@@ -354,6 +335,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     <button class="tbtn madd" id="mic-add" type="button"></button>
   </section>
 
+  <div id="pad-home"></div>
   <section class="panel" aria-label="Padit" id="pad-panel">
     <div class="head"><h2>Padit</h2></div>
     <p class="target" id="target"></p>
@@ -361,9 +343,67 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <label><span class="lab">Sävellaji</span><select id="scale"></select></label>
       <label><span class="lab">Perussävel</span><select id="root"></select></label>
       <label><span class="lab">Oktaavi</span><select id="oct"></select></label>
+      <div><span class="lab">Näkymä</span><div class="seg" id="seg-padmode"></div></div>
     </div>
     <div class="pads" id="pads"></div>
+    <div class="piano" id="piano" hidden></div>
   </section>
+
+
+  <dialog id="dlg-proj" aria-label="Projekti ja vienti">
+    <div class="dlg-head"><h2>Projekti ja vienti</h2><button class="dlg-x" type="button" data-close aria-label="Sulje">&times;</button></div>
+
+    <div class="head"><h2>Projekti</h2>
+      <div class="tools">
+        <button class="tbtn" id="proj-new" type="button">Uusi</button>
+        <button class="tbtn" id="proj-open" type="button" aria-expanded="false" aria-controls="proj-list">Avaa</button>
+      </div>
+    </div>
+    <div class="proj-row">
+      <input class="txt" id="proj-name" type="text" maxlength="40" placeholder="Projektin nimi" aria-label="Projektin nimi" autocomplete="off">
+      <button class="tbtn solid" id="proj-save" type="button">Tallenna</button>
+    </div>
+    <p class="hint" id="proj-state">Tallennus on käynnistymässä…</p>
+    <ul class="proj-list" id="proj-list" hidden></ul>
+    <div class="exp">
+      <span class="lab">Vie ja jaa</span>
+      <div class="exp-row">
+        <select id="exp-fmt" aria-label="Tiedostomuoto"><option value="mp3">MP3, pieni</option><option value="wav">WAV, häviötön</option><option value="mp4v">MP4-video, pysty</option><option value="mp4s">MP4-video, neliö</option></select>
+        <select id="exp-reps" aria-label="Kuinka monta kierrosta viedään"><option value="1">1 kierros</option><option value="2">2 kierrosta</option><option value="4" selected>4 kierrosta</option><option value="8">8 kierrosta</option><option value="song">Koko esitys</option></select>
+        <button class="tbtn solid big" id="exp-go" type="button">Vie ja jaa</button>
+      </div>
+      <p class="hint">Vienti yhdistää rumpukoneen, soitinraidat ja soivat mikkiraidat yhdeksi tiedostoksi. Puhelimessa jakovalikosta valitaan esimerkiksi WhatsApp tai Facebook. Instagram, YouTube ja TikTok tarvitsevat videon: valitse MP4. Video kuvataan reaaliajassa, joten pidä sovellus auki ja näyttö päällä sen ajan.</p>
+    </div>
+  
+    <p class="status dlg-status" role="status"></p>
+  </dialog>
+
+  <dialog id="dlg-set" aria-label="Asetukset">
+    <div class="dlg-head"><h2>Asetukset</h2><button class="dlg-x" type="button" data-close aria-label="Sulje">&times;</button></div>
+    <div class="opts set-opts">
+      <div><span class="lab">Padien tahdistus</span><div class="seg" id="seg-quant"></div></div>
+      <div><span class="lab">Mikkiraidat</span><div class="seg" id="seg-micsync"></div></div>
+      <div><span class="lab">Klik</span><div class="seg" id="seg-click"></div></div>
+      <div><span class="lab">Kuulokemoodi</span><div class="seg" id="seg-mon"></div></div>
+    </div>
+    <div class="latbox">
+      <div class="lat-top"><span class="lab">Kaiku kaikille</span><output id="rev-val" for="rev">20 %</output></div>
+      <div class="lat-row">
+        <input type="range" id="rev" min="0" max="100" step="1" value="20" aria-label="Kaiun määrä kaikille raidoille">
+        <div class="seg" id="seg-rev"></div>
+      </div>
+    </div>
+    <div class="latbox">
+      <div class="lat-top"><span class="lab">Mikin viivekorjaus</span><output id="lat-val" for="lat">0 ms</output></div>
+      <div class="lat-row">
+        <input type="range" id="lat" min="-200" max="300" step="5" value="0" aria-label="Mikin viivekorjaus millisekunteina">
+        <button class="tbtn" id="lat-measure" type="button">Mittaa</button>
+      </div>
+      <p class="hint">Jos nauhoitus kuuluu rytmin perässä, nosta arvoa. Jos se kuuluu edellä, laske. Mittaa soittaa napsahduksia kaiuttimesta ja kuuntelee ne mikrofonilla, joten käytä kovaa äänenvoimakkuutta ja irrota kuulokkeet.</p>
+    </div>
+
+    <p class="status dlg-status" role="status"></p>
+  </dialog>
 
   <footer class="foot">
     <p>Näppäimet: A S D F G H J K soittaa padeja, välilyönti käynnistää ja pysäyttää, R kytkee nauhoituksen.</p>
@@ -415,7 +455,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function defaults() {
     return {
-      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room', drumRev: 0.2, drumVol: 0.9, monitor: false, scenes: [null, null, null, null], scene: 0, song: [],
+      bpm: 96, bars: 2, quant: 1, click: false, micSync: true, micLatMs: 0, reverb: 0.2, reverbSize: 'room', drumRev: 0.2, drumVol: 0.9, monitor: false, padMode: 'pads', scenes: [null, null, null, null], scene: 0, song: [],
       scale: 'mollipent', root: 0, oct: 2,
       drums: [row([0, 6, 10]), row([4, 12]), row([0, 2, 4, 6, 8, 10, 12, 14]), row([12])],
       tracks: [
@@ -470,6 +510,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       });
     }
     d.monitor = !!s.monitor;
+    if (s.padMode === 'pads' || s.padMode === 'piano') d.padMode = s.padMode;
     d.drumVol = isNum(s.drumVol) ? clamp(s.drumVol, 0, 1) : 0.9;
     d.drumRev = isNum(s.drumRev) ? clamp(s.drumRev, 0, 1) : d.reverb;
     d.scene = (isNum(s.scene) && s.scene >= 0 && s.scene < 4) ? Math.floor(s.scene) : 0;
@@ -506,7 +547,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     saveT = setTimeout(function () { try { localStorage.setItem(STORE, JSON.stringify(serialize())); } catch (e) { /* storage unavailable */ } }, 250);
   }
   var statusEl;
-  function say(msg) { if (statusEl) statusEl.textContent = msg; }
+  function say(msg) {
+    if (statusEl) statusEl.textContent = msg;
+    var m = document.querySelectorAll('.dlg-status');
+    for (var q = 0; q < m.length; q++) m[q].textContent = msg;
+  }
 
   /* ---------- audio engine ---------- */
   var ctx = null, master, killBus, drumOut, clickOut, noiseBuf;
@@ -974,15 +1019,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     var iv = SCALES[state.scale].iv, n = iv.length;
     return (state.oct + 1) * 12 + state.root + iv[i % n] + 12 * Math.floor(i / n);
   }
-  function padDown(i, key) {
+  function padDown(i, key) { noteDown(padMidi(i), key, padBtns[i]); }
+  function noteDown(midi, key, btn) {
     if (held[key]) return;
     ensureAudio();
     var tr = state.tracks[active];
-    var midi = padMidi(i);
     var v = startVoice(tr.inst, mtof(midi), ctx.currentTime, master, 0.85 * Math.max(tr.vol, 0.15));
-    var h = { v: v, t0: ctx.currentTime, ev: null, pad: i };
+    var h = { v: v, t0: ctx.currentTime, ev: null, btn: btn };
     held[key] = h;
-    var btn = padBtns[i]; if (btn) btn.classList.add('down');
+    if (btn) btn.classList.add('down');
     if (armed === active && armed < 3) {
       if (!playing) startTransport();
       if (!passSnap) { snap(); passSnap = true; }
@@ -1002,8 +1047,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     if (!h) return;
     delete held[key];
     h.v.stop(ctx.currentTime);
-    var btn = padBtns[h.pad];
-    var still = Object.keys(held).some(function (k) { return held[k].pad === h.pad; });
+    var btn = h.btn;
+    var still = Object.keys(held).some(function (k) { return held[k].btn === h.btn; });
     if (btn && !still) btn.classList.remove('down');
     if (h.ev) {
       h.ev.dur = clamp((ctx.currentTime - h.t0) / stepDur(), 0.5, total());
@@ -2350,7 +2395,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     if (i === 3) { $('.fname', el).textContent = sample ? sample.name : 'Lataa ääni'; }
     dirty = true;
   }
-  function syncAllLanes() { for (var i = 0; i < 4; i++) syncLane(i); syncTarget(); }
+  function syncAllLanes() { for (var i = 0; i < 4; i++) syncLane(i); syncTarget(); placePads(); }
   function syncUndo() { $('#undo').disabled = !hist.length; }
   function syncPlay() {
     var b = $('#play');
@@ -2375,6 +2420,20 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         'Raita ' + LETTERS[armed] + ' valmiina. Ensimmäinen pad käynnistää silmukan.');
     } else { say('Nauhoitus pois.'); }
     syncAllLanes();
+    placePads();
+    if (armed >= 0 && laneEls[armed]) laneEls[armed].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  // While a lane records, the keys sit right under its timeline.
+  function placePads() {
+    var panel = $('#pad-panel'), home = $('#pad-home');
+    if (!panel || !home) return;
+    if (armed >= 0 && laneEls[armed]) {
+      if (panel.parentNode !== laneEls[armed]) laneEls[armed].insertBefore(panel, laneEls[armed].querySelector('.fx'));
+      panel.classList.add('inlane');
+    } else if (panel.parentNode !== home.parentNode) {
+      home.parentNode.insertBefore(panel, home.nextSibling);
+      panel.classList.remove('inlane');
+    }
   }
 
   function buildPads() {
@@ -2397,6 +2456,50 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     });
     host.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
+  var PIANO_WHITE = [0, 2, 4, 5, 7, 9, 11, 0, 2, 4];   // C to E, one and a half octaves
+  var pianoKeys = [];
+  function buildPiano() {
+    var host = $('#piano');
+    host.innerHTML = ''; pianoKeys = [];
+    var oct = 0, prev = -1, off = [];
+    PIANO_WHITE.forEach(function (pc, wi) {
+      if (pc <= prev) oct++;
+      prev = pc;
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'pk-w';
+      b.dataset.off = oct * 12 + pc; host.appendChild(b); pianoKeys.push(b);
+    });
+    var blacks = [[1, 0], [3, 1], [6, 3], [8, 4], [10, 5], [13, 7], [15, 8]];
+    blacks.forEach(function (bk) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'pk-b';
+      b.dataset.off = bk[0]; b.style.left = ((bk[1] + 1) * 10 - 3.2) + '%'; host.appendChild(b); pianoKeys.push(b);
+    });
+    host.addEventListener('pointerdown', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      e.preventDefault();
+      try { b.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+      noteDown((state.oct + 1) * 12 + (+b.dataset.off), 'p' + e.pointerId, b);
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) {
+      host.addEventListener(n, function (e) { padUp('p' + e.pointerId); });
+    });
+    host.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  function syncPiano() {
+    var iv = SCALES[state.scale].iv;
+    pianoKeys.forEach(function (b) {
+      var off = +b.dataset.off, m = (state.oct + 1) * 12 + off, pc = ((off % 12) - state.root + 12) % 12;
+      var inS = iv.indexOf(pc) >= 0;
+      b.classList.toggle('inscale', inS);
+      b.classList.toggle('root', pc === 0 && b.classList.contains('pk-w'));
+      b.setAttribute('aria-label', NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1));
+      if (b.classList.contains('pk-w')) b.textContent = (off % 12 === 0) ? NOTE_NAMES[0] + (Math.floor(m / 12) - 1) : '';
+    });
+  }
+  function syncPadMode() {
+    var pm = state.padMode === 'piano';
+    $('#pads').hidden = pm; $('#piano').hidden = !pm;
+    if (pm) syncPiano();
+  }
   function syncPadUI() {
     var iv = SCALES[state.scale].iv;
     padBtns.forEach(function (b, i) {
@@ -2406,6 +2509,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       b.setAttribute('aria-label', 'Pad ' + (i + 1) + ', ' + NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1));
     });
     $('#scale').value = state.scale; $('#root').value = state.root; $('#oct').value = state.oct;
+    syncPadMode();
     syncTarget();
   }
   function syncTarget() {
@@ -2511,7 +2615,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     C.rec = cs.getPropertyValue('--rec').trim();
     C.grid = 'rgba(143,179,172,.16)'; C.bar = 'rgba(143,179,172,.38)';
 
-    buildDrums(); buildLanes(); buildMics(); buildPads();
+    buildDrums(); buildLanes(); buildMics(); buildPads(); buildPiano();
 
     var sc = $('#scale'), rt = $('#root'), oc = $('#oct');
     Object.keys(SCALES).forEach(function (k) { sc.add(new Option(SCALES[k].label, k)); });
@@ -2530,6 +2634,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     buildSeg($('#seg-rev'), [{ t: 'Huone', v: 'room' }, { t: 'Halli', v: 'hall' }],
       function () { return state.reverbSize; },
       function (v) { state.reverbSize = v; if (reverbConv && ctx) reverbConv.buffer = makeImpulse(ctx, v); persist(); }, 'Kaiun koko');
+    buildSeg($('#seg-padmode'), [{ t: 'Padit', v: 'pads' }, { t: 'Piano', v: 'piano' }],
+      function () { return state.padMode; }, function (v) { state.padMode = v; syncPadMode(); persist(); }, 'Soittonäkymä: padit tai piano');
     buildSeg($('#seg-mon'), [{ t: 'Pois', v: false }, { t: 'Päällä', v: true }],
       function () { return state.monitor; }, function (v) { state.monitor = v; persist(); }, 'Kuulokemoodi: kuule edellinen kierros nauhoittaessa');
     buildSeg($('#seg-click'), [{ t: 'Pois', v: false }, { t: 'Päällä', v: true }],
@@ -2541,6 +2647,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     $('#bpm-up').addEventListener('click', function () { state.bpm = clamp(state.bpm + 1, 60, 180); syncBpm(); micRetune(); persist(); });
     $('#play').addEventListener('click', function () { if (playing) stopTransport(); else startTransport(); });
     $('#undo').addEventListener('click', undo);
+    [['#open-proj', '#dlg-proj'], ['#open-set', '#dlg-set']].forEach(function (p2) {
+      var dlg = $(p2[1]);
+      $(p2[0]).addEventListener('click', function () { dlg.showModal(); });
+      dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+    });
     $('#mic-add').addEventListener('click', addMic);
     $('#rev').addEventListener('input', function () {
       var v = +$('#rev').value / 100; state.reverb = v;
@@ -2567,7 +2678,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
       var tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       var k = e.key.toLowerCase(), pi = PAD_KEYS.indexOf(k);
