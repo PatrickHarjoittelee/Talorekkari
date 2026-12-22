@@ -1202,3 +1202,16 @@ function loop(now) {
     status('Virhe: ' + e.message);
   }
 })();
+
+// Android/selaimen Takaisin-nappi ei saa sulkea peliä: se sulkee ensin kartan tai valikon, muuten vain muistuttaa.
+(() => {
+  history.pushState({ game: 1 }, '');
+  let lastBack = 0;
+  addEventListener('popstate', () => {
+    history.pushState({ game: 1 }, '');
+    if (big.open) { closeBigMap(); return; }
+    if (modal.classList.contains('open') && S.started) { closeMenu(); return; }
+    const now = Date.now();
+    if (now - lastBack > 2500) { toast('Takaisin ei sulje peliä – sulje välilehti jos haluat poistua'); lastBack = now; }
+  });
+})();
