@@ -233,13 +233,21 @@ export function createHorse({ coat = '#8b5a2b', look = DEFAULT_LOOK, mane, rider
     base.scale.setScalar(rk);
     base.position.set(0, topY + 0.06 - 1.78 * rk, 0);
     const R = parts();
-    R.X(0.46, 0.7, 0.3, rider, 0, 2.25, 0.02);
-    R.E(0.2, 0.2, 0.2, '#f0c9a0', 0, 2.85, 0.03, { belly: false });
-    const hel = new THREE.SphereGeometry(0.23, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2); R.G(hel, '#222831', 0, 2.88, 0.03);
-    for (const s of [-1, 1]) {
-      R.X(0.12, 0.12, 0.6, rider, s * 0.28, 2.3, 0.4, { rx: 0.4 });
-      R.X(0.18, 0.18, 0.55, '#e8e2d6', s * 0.34, 1.95, 0.2);
-      R.X(0.16, 0.6, 0.16, '#3a2a20', s * 0.42, 1.65, 0.38);
+    const skin = '#f0c9a0', breech = '#d9d2c3', boot = '#3a2a20', nb = { belly: false };
+    R.E(0.28, 0.21, 0.3, breech, 0, 1.98, -0.02, nb);                         // lantio
+    R.E(0.27, 0.4, 0.2, rider, 0, 2.42, 0.03, { ...nb, rx: 0.08 });         // vartalo
+    R.E(0.34, 0.14, 0.18, rider, 0, 2.7, 0.03, nb);                          // hartiat
+    R.E(0.075, 0.1, 0.075, skin, 0, 2.82, 0.05, nb);                         // kaula
+    R.E(0.2, 0.22, 0.2, skin, 0, 2.99, 0.06, nb);                            // pää
+    R.G(new THREE.SphereGeometry(0.235, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), '#2b3340', 0, 3.01, 0.05); // kypärä
+    R.E(0.17, 0.035, 0.12, '#2b3340', 0, 2.99, 0.27, nb);                    // lippa
+    R.E(0.07, 0.15, 0.07, '#7a5230', 0, 2.88, -0.2, { ...nb, rx: -0.45 });  // poninhäntä
+    for (const k of [-1, 1]) {
+      R.E(0.075, 0.2, 0.075, rider, k * 0.38, 2.5, 0.1, { ...nb, rx: -0.5 });    // olkavarsi
+      R.E(0.065, 0.19, 0.065, rider, k * 0.36, 2.3, 0.3, { ...nb, rx: -1.15 });  // kyynärvarsi
+      R.E(0.06, 0.06, 0.06, skin, k * 0.35, 2.24, 0.46, nb);                     // käsi
+      R.E(0.14, 0.3, 0.14, breech, k * 0.3, 1.93, 0.2, { ...nb, rx: -1.15 });  // reisi
+      R.E(0.1, 0.3, 0.1, boot, k * 0.4, 1.46, 0.3, { ...nb, rx: 0.12 });    // saapas
     }
     const r = new THREE.Group();
     r.add(R.mesh());
